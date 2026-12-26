@@ -1,0 +1,2 @@
+<!doctype html><title>App</title><button onclick="fetch('data.json').then(r=>r.text()).then(t=>out.textContent=t.length>9?'Two kinds':'none')">Load</button><input id=f placeholder="Go"><p id=out></p>
+<script>f.onkeydown=e=>{if(e.key==='Enter')location.href='found.html?q='+f.value}</script>

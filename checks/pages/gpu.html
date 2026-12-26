@@ -1,0 +1,5 @@
+<!doctype html><title>Triangle</title><body style="margin:0;background:#fff"><canvas id=c width=1280 height=800></canvas><script type=module>
+const a=await navigator.gpu.requestAdapter(),d=await a.requestDevice(),x=c.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();x.configure({device:d,format});
+const m=d.createShaderModule({code:`@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array(vec2f(0,.8),vec2f(-.8,-.8),vec2f(.8,-.8));return vec4f(p[i],0,1);} @fragment fn f()->@location(0) vec4f{return vec4f(1,.3,0,1);}`});
+const p=d.createRenderPipeline({layout:'auto',vertex:{module:m},fragment:{module:m,targets:[{format}]}});window.frames3d=0;
+const draw=()=>{const e=d.createCommandEncoder(),r=e.beginRenderPass({colorAttachments:[{view:x.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,.3,1]}]});r.setPipeline(p);r.draw(3);r.end();d.queue.submit([e.finish()]);frames3d++;requestAnimationFrame(draw)};draw()</script>

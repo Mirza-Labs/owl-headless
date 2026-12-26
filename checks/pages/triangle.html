@@ -1,0 +1,37 @@
+<!doctype html><title>Triangle</title><style>body{margin:0;background:#fff}canvas{position:fixed;left:calc(50% - 200px);top:calc(50% - 200px)}</style><p id=state>waiting</p><canvas width=400 height=400></canvas>
+<script type=module>
+// One orange triangle, by WebGPU (?gpu) or WebGL2 (?gl), drawn anew with every picture. Its worker comes from a blob: address and runs WebAssembly.
+const canvas = document.querySelector('canvas');
+globalThis.frames3d = 0;
+const wasm = [0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11];
+const worker = new Worker(URL.createObjectURL(new Blob([`onmessage = async e => postMessage((await WebAssembly.instantiate(new Uint8Array(e.data))).instance.exports.add(40, 2))`])));
+globalThis.sum = new Promise(done => { worker.onmessage = e => done(e.data); worker.onerror = () => done('no worker') });
+worker.postMessage(wasm);
+const loop = draw => { const next = () => { draw(); frames3d++; requestAnimationFrame(next) }; next() };
+async function gpu() {
+  const adapter = await navigator.gpu?.requestAdapter();
+  if (!adapter) return 'none';
+  const device = await adapter.requestDevice(), context = canvas.getContext('webgpu'), format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format });
+  const module = device.createShaderModule({ code: `@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(array(vec2f(-1, -1), vec2f(1, -1), vec2f(0, 1))[i], 0, 1); }
+    @fragment fn f() -> @location(0) vec4f { return vec4f(1, .5, 0, 1); }` });
+  const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] } });
+  loop(() => {
+    const e = device.createCommandEncoder(), p = e.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    p.setPipeline(pipeline); p.draw(3); p.end(); device.queue.submit([e.finish()]);
+  });
+  return (adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter ? 'software ' : 'card ') + adapter.info?.vendor + ' ' + adapter.info?.architecture;
+}
+function gl() {
+  const g = canvas.getContext('webgl2');
+  if (!g) return 'none';
+  const p = g.createProgram();
+  for (const [kind, code] of [[g.VERTEX_SHADER, 'void main() { gl_Position = vec4(vec2[3](vec2(-1, -1), vec2(1, -1), vec2(0, 1))[gl_VertexID], 0, 1); }'], [g.FRAGMENT_SHADER, 'precision mediump float; out vec4 c; void main() { c = vec4(1, .5, 0, 1); }']]) { const s = g.createShader(kind); g.shaderSource(s, '#version 300 es\n' + code); g.compileShader(s); g.attachShader(p, s) }
+  g.linkProgram(p); g.useProgram(p);
+  loop(() => { g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3) });
+  const name = g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+  return (/swiftshader|llvmpipe|software/i.test(name) ? 'software ' : 'card ') + name;
+}
+const how = await (async () => location.search.startsWith("?gpu") ? gpu() : gl())().catch(e => e.message);
+document.querySelector("#state").textContent = "drawn by " + how;
+</script>

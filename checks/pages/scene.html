@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Scene</title><body style="margin:0"><p id=out></p><script>
+var seen=window.early,turn=0,lift=0,places=0,trusted=true,last='',t0,downs=0,hover=0;
+console.log('said nothing');console.error('bad','thing');console.warn('odd',{a:1,b:{c:2}});setTimeout(()=>{throw new Error('broken')});Promise.reject(new Error('promised'));
+fetch('gone.json');new Image().src='gone.png';
+addEventListener('keydown',e=>{if(!e.repeat)t0=performance.now();downs++});addEventListener('keyup',e=>out.textContent=e.code+' held '+Math.round(performance.now()-t0)+' downs '+downs);
+addEventListener('mousemove',e=>{if(e.buttons&1){turn+=e.movementX;lift+=e.movementY;places++;trusted&&=e.isTrusted}else hover+=e.movementX});addEventListener('click',e=>last=e.clientX+' '+e.clientY)
+</script>

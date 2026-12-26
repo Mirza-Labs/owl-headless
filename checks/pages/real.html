@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>Real</title><style>#menu{display:none}#hov:hover #menu{display:block}</style>
+<button id=b>Trusted click</button> <button id=pos>Position</button> <input id=f placeholder="Keys"> <textarea id=ta placeholder="Notes"></textarea> <div contenteditable id=ed aria-label="Rich">old</div>
+<button onclick="log(confirm('Delete it?')?'deleted':'kept')">Remove</button> <button onclick="log('name '+prompt('Your name?'))">Name</button> <button onclick="alert('Saved!');log('told')">Save</button>
+<a href="found.html?q=blank" target=_blank>New window</a> <a href="found.html?q=next">Next page</a>
+<div style="position:relative;width:200px;height:40px"><button style="position:absolute;inset:0" onclick="log('covered click')">Under</button><div style="position:absolute;inset:0;background:#eee"></div></div>
+<input type=date aria-label="Day"> <div style="height:3000px">tall</div><button onclick="log('far '+event.isTrusted)">Far</button>
+<ul id=out></ul><script>
+const log=t=>{const l=document.createElement('li');l.textContent=t;out.append(l)};
+b.addEventListener('click',e=>log(e.isTrusted?'trusted click':'fake click'));
+pos.addEventListener('click',e=>{const r=pos.getBoundingClientRect();log('off by '+Math.round(Math.max(Math.abs(e.clientX-r.x-r.width/2),Math.abs(e.clientY-r.y-r.height/2))))});
+f.addEventListener('keydown',e=>log((e.isTrusted?'real':'fake')+' key '+e.key+' '+e.code));
+f.addEventListener('input',e=>{if(!e.isTrusted)log('fake input')});
+f.addEventListener('focus',()=>log('focus '+document.hasFocus()));
+addEventListener('keydown',e=>{if(e.key=='Escape'||e.key=='ArrowDown')log('page key '+e.key+' '+e.isTrusted)});
+</script>
