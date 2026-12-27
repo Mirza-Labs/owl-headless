@@ -1,9 +1,16 @@
 {
   "name": "owl-headless",
-  "version": "0.1.0",
-  "description": "A headless browser for AI agents that renders 3D: WebGPU and WebGL, over MCP",
+  "version": "0.2.0",
+  "description": "A headless browser that renders 3D with WebGPU and WebGL: an MCP server for AI agents, and a library with the names of Playwright",
   "type": "module",
   "bin": "server.mjs",
+  "exports": {
+    ".": {
+      "types": "./library/index.d.ts",
+      "default": "./library/index.mjs"
+    }
+  },
+  "types": "./library/index.d.ts",
   "engines": {
     "node": ">=22"
   },

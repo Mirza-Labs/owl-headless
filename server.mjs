@@ -70,7 +70,7 @@ function serve(browser) {
     if (method === 'ping') return send({ id, result: {} });
     if (method === 'initialize') {
       const known = ['2025-11-25', '2025-06-18'];
-      return send({ id, result: { protocolVersion: known.includes(p?.protocolVersion) ? p.protocolVersion : known[0], capabilities: { tools: {} }, serverInfo: { name: 'owl-headless', version: '0.1.0' }, instructions: ABOUT } });
+      return send({ id, result: { protocolVersion: known.includes(p?.protocolVersion) ? p.protocolVersion : known[0], capabilities: { tools: {} }, serverInfo: { name: 'owl-headless', version: '0.2.0' }, instructions: ABOUT } });
     }
     if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });
     if (method !== 'tools/call') return refuse(id, -32601, `there is no method ${method}`);

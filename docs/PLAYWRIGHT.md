@@ -1,44 +1,47 @@
 # Owl Headless and Playwright
 
-The goal is that Owl Headless can take the place of [Playwright](https://playwright.dev) for work in Chrome: for AI agents, for scripts and for tests. **It can't do that yet.** This page says what is there, what is missing, and when we will call it finished.
+The goal is that Owl Headless can take the place of [Playwright](https://playwright.dev) for work in Chrome: for AI agents, for scripts and for tests.
+**For scripts it now can in most cases. For tests it can't yet.** This page says what is there, what is missing, and when we will call it finished.
 
 ## Today
 
-Owl Headless is an MCP server. An AI agent can use it; a script can't import it.
+There are two ways to use Owl Headless: as an MCP server for an AI agent, and as a library for scripts ([docs/LIBRARY.md](LIBRARY.md)).
 
 The last column says how many of 59 real scripts and tests use a function. They were counted by searching their text, so the numbers are approximate.
 
-| Function | Owl Headless | Used by |
-| --- | --- | ---: |
-| Open pages, run scripts, click, type, keys, mouse | yes | 39 |
-| Console errors and warnings, page errors, failed requests | yes, but not `console.log` | 10 |
-| Answer the questions of a page (`alert`, `confirm`, `prompt`) | yes | 3 |
-| A script that runs before the page's own | yes | 1 |
-| WebGL and WebGPU on the graphics card | yes, tested on macOS | |
-| Ends when idle, and above a memory limit | yes | |
-| Use from a script (`import`) | no | 59 |
-| Screen size, scale and phone view for each page | only at the start | 21 |
-| Find elements by CSS | no, by number | 20 |
-| Find elements by role, text or label | no, by number | 7 |
-| Pictures as PNG, of the full page or of one element | no, JPEG of the visible part | 17 |
-| Test runner (`test`, `expect`) | no | 16 |
-| Dark mode and reduced motion | no | 14 |
-| PDF | no | 14 |
-| Wait for a condition or an element | only with a script | 13 |
-| Several users side by side | no | 8 |
-| Block or change requests | no | 6 |
-| Hover, and tick or choose by selector | no, by number | 5 |
-| Saved sign-ins | no | 2 |
-| Frames as objects of their own | no | 2 |
-| Traces | no | 2 |
-| Uploads | no | 1 |
-| Video | no | 1 |
+| Function | Library for scripts | Server for agents | Used by |
+| --- | --- | --- | ---: |
+| Open pages, run scripts, click, type, keys, mouse | yes | yes | 39 |
+| Screen size, scale and phone view | yes | only at the start | 21 |
+| Find elements by CSS | yes | by number | 20 |
+| Find elements by role, text or label | yes | by number | 7 |
+| Pictures as PNG, of the full page or of one element | yes | JPEG of the visible part | 17 |
+| Test runner (`test`, `expect`) | **no** | | 16 |
+| Dark mode and reduced motion | yes | no | 14 |
+| PDF | yes | no | 14 |
+| Wait for a condition or an element | yes | only with a script | 13 |
+| Console, page errors, failed requests | yes | yes, but not `console.log` | 10 |
+| Several users side by side | yes | no | 8 |
+| Block or change requests | yes | no | 6 |
+| Hover, tick, choose | yes | by number | 5 |
+| Questions of a page (`alert`, `confirm`, `prompt`) | yes | yes | 3 |
+| Saved sign-ins | yes, without IndexedDB | no | 2 |
+| Frames as objects of their own | yes | no | 2 |
+| Traces | no | no | 2 |
+| Uploads | yes | no | 1 |
+| A visible window (`headless: false`) | no | no | |
+| Video | no | no | 1 |
+| WebGL and WebGPU on the graphics card | yes, tested on macOS | yes, tested on macOS | |
+| Ends above a limit of memory or disk | yes | yes | |
+
+24 of the 59 files use the library `playwright`. Read against this list, 21 of them need only what is there. They have not been run with Owl Headless yet.
+The others use the test runner (14), Puppeteer (16) or Python (5).
 
 ## Order of work
 
-1. **A safe first version.** The findings of the security review are fixed and checked.
-2. **Everything an agent needs:** PNG, full-page and element pictures, PDF, phone view, dark mode, waiting, uploads, blocked requests, several users, saved sign-ins.
-3. **A library for scripts** with the same names as Playwright: `chromium.launch`, `page.goto`, `page.locator`, `page.getByRole`, `page.screenshot` and so on. Ideally only the import changes. A function that is missing says so by name; it never does nothing in silence.
+1. A safe first version. **Done** (0.1).
+2. A library for scripts with the same names as Playwright. **Done for the functions above** (0.2). A function that is missing says so by name; it never does nothing in silence.
+3. **Everything an agent needs**, with the same code: PNG, full-page and element pictures, PDF, phone view, dark mode, waiting, uploads, several users.
 4. **A test runner** that understands existing `test` and `expect` files and their configuration.
 
 ## When it is finished

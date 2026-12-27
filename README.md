@@ -10,8 +10,8 @@ A headless browser for AI agents that renders 3D.
 It is an MCP server. An agent opens pages, reads them as short text with numbered links and fields, clicks, types, looks at pictures and runs scripts.
 Pages run in your installed Chrome or Brave, with WebGL and WebGPU on the graphics card. The picture above was rendered with it.
 
-> **Version 0.1.** Tested on macOS with Apple silicon. The code for Linux is written but has not been run yet. Windows is not supported.
-> It does not replace Playwright yet: [what is missing](docs/PLAYWRIGHT.md).
+> **Version 0.2.** Tested on macOS with Apple silicon. The code for Linux is written but has not been run yet. Windows is not supported.
+> Scripts written for Playwright can often use it by changing the import: [the library](docs/LIBRARY.md). Tests can't yet: [what is missing](docs/PLAYWRIGHT.md).
 
 - **Nothing runs when nothing is used.** Chrome starts with the first call and ends after a minute without one. The next call brings the tabs back.
 - **Pages the agent has left close** when all pages together take too much, and load again when it goes back.
@@ -30,6 +30,20 @@ Without an agent:
 
     node server.mjs --read https://example.com              # the page as text
     node server.mjs --shot https://example.com page.jpg     # a picture of it
+
+From a script, with the names of Playwright ([docs/LIBRARY.md](docs/LIBRARY.md)):
+
+```js
+import { chromium } from '/path/to/owl-headless/library/index.mjs';
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.goto('https://example.com');
+await page.screenshot({ path: 'page.png', fullPage: true });
+await browser.close();
+```
+
+Options of the server:
 
 | Option | Meaning | If not given |
 | --- | --- | --- |
@@ -66,7 +80,7 @@ Clicks and keys are real for the page (`isTrusted`). Of a typed text only the la
 
 - **A light engine for reading.** Most pages can be read without starting Chrome. A small engine of our own will read those, and Chrome will start for 3D, pictures and pages that need scripts.
 - **WebKit** on macOS, to see pages about as Safari shows them.
-- **A library for scripts** with the same names as Playwright.
+- **A test runner** for existing Playwright tests.
 
 ## How it keeps memory low and the computer safe
 
@@ -121,7 +135,7 @@ Wikipedia, Hacker News, GitHub, MDN, BBC News, The Guardian, the Python document
     python3 checks/3d.py        # WebGPU and WebGL2 on the graphics card, also after a pause
     python3 checks/hostile.py   # what hostile pages can do; one part of it with --part NAME first
 
-All take the options of the server, such as `--browser PATH`, and use pages from this folder only.
+All take the options of the server, such as `--browser PATH`, and use pages from this folder only. The checks of the library are described in [docs/LIBRARY.md](docs/LIBRARY.md).
 
 ## Known gaps
 

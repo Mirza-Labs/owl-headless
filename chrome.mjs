@@ -99,12 +99,12 @@ export class Chrome {
   #waiting = new Map();
   #last = 0;
 
-  /** `hear(session, method, params)` gets every event. */
+  /** `hear(session, method, params)` gets every event. With `o.flags(dir)` Chrome gets other arguments: the library needs its own. */
   constructor(o, dir, hear) {
     // Or it would open the pages of last time by itself, all at once.
     rmSync(join(dir, 'Default/Sessions'), { recursive: true, force: true });
     settle(o, dir);
-    this.watcher = spawn('python3', ['-I', '-S', fileURLToPath(new URL('watch.py', import.meta.url)), String(o.most), String(o.disk), String(FREE), dir, '--', o.browser, ...flags(o, dir)],
+    this.watcher = spawn('python3', ['-I', '-S', fileURLToPath(new URL('watch.py', import.meta.url)), String(o.most), String(o.disk), String(FREE), dir, '--', o.browser, ...(o.flags ?? (d => flags(o, d)))(dir)],
       { stdio: ['pipe', 'pipe', 'ignore', 'pipe', 'pipe'] });
     this.to = this.watcher.stdio[3];
     for (const s of this.watcher.stdio) s?.on('error', () => {});
