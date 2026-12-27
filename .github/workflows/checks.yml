@@ -1,0 +1,56 @@
+# Owl's own checks with a real browser, on Linux and on a Mac. Runners are free for public repositories; in a private one this is skipped.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Which browser
+        id: browser
+        run: |
+          node --input-type=module -e "import { find } from './chrome.mjs'; const b = find(); if (!b) process.exit(1); console.log('path=' + b)" >> "$GITHUB_OUTPUT"
+          python3 --version
+      # Each prints what failed as a note at the top of the run. A part that fails does not stop the next one.
+      - name: Read a page
+        if: ${{ !cancelled() }}
+        run: .github/check.sh read node server.mjs --read https://example.com
+      - name: Tools
+        if: ${{ !cancelled() }}
+        run: .github/check.sh tools python3 checks/agent.py
+      - name: Start, end, limits, crashes
+        if: ${{ !cancelled() }}
+        run: .github/check.sh life python3 checks/life.py
+      - name: Hostile pages
+        if: ${{ !cancelled() }}
+        run: .github/check.sh hostile python3 checks/hostile.py
+      - name: Library
+        if: ${{ !cancelled() }}
+        env:
+          CHROME: ${{ steps.browser.outputs.path }}
+        run: .github/check.sh library node checks/library-alone.mjs
+      # These machines have no graphics card of their own, so this only tells what is there.
+      - name: 3D, for information
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: .github/check.sh 3d python3 checks/3d.py

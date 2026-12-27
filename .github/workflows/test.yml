@@ -6,6 +6,8 @@ permissions:
   contents: read
 jobs:
   syntax:
+    # Only where it is free: in a private repository this is skipped and takes no minutes.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
