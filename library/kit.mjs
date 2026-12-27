@@ -122,7 +122,9 @@ export function kit() {
 
   const ROLES = new Set('alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox command complementary composite contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img input insertion landmark link list listbox listitem log main marquee math meter menu menubar menuitem menuitemcheckbox menuitemradio navigation none note option paragraph presentation progressbar radio radiogroup range region roletype row rowgroup rowheader scrollbar search searchbox section sectionhead select separator slider spinbutton status strong structure subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem widget window mark'.split(' ').filter(r => !['command', 'composite', 'input', 'landmark', 'range', 'roletype', 'section', 'sectionhead', 'select', 'structure', 'widget', 'window'].includes(r)));
   const GLOBAL = ['atomic', 'busy', 'controls', 'current', 'describedby', 'details', 'dropeffect', 'flowto', 'grabbed', 'hidden', 'keyshortcuts', 'label', 'labelledby', 'live', 'owns', 'relevant', 'roledescription'];
-  const global = e => GLOBAL.some(a => e.hasAttribute('aria-' + a));
+  const UNNAMED = ['caption', 'code', 'deletion', 'emphasis', 'generic', 'insertion', 'paragraph', 'presentation', 'strong', 'subscript', 'superscript'];
+  /** Has it a property that every element may have? A name does not count where the role allows none. */
+  const global = (e, r) => GLOBAL.some(a => e.hasAttribute('aria-' + a) && !(UNNAMED.includes(r) && (a === 'label' || a === 'labelledby')) && !(r === 'generic' && a === 'roledescription'));
   const named = e => e.hasAttribute('aria-label') || e.hasAttribute('aria-labelledby');
   const focusable = e => !nativeOff(e) && (['BUTTON', 'DETAILS', 'SELECT', 'TEXTAREA'].includes(e.nodeName) || (e.nodeName === 'A' || e.nodeName === 'AREA') && e.hasAttribute('href') || e.nodeName === 'INPUT' && e.type !== 'hidden' || e.hasAttribute('tabindex') && !isNaN(+e.getAttribute('tabindex')));
   const inSection = e => { for (let p = up(e); p; p = up(p)) if (['ARTICLE', 'ASIDE', 'MAIN', 'NAV', 'SECTION'].includes(p.nodeName) || ['article', 'complementary', 'main', 'navigation', 'region'].includes(p.getAttribute('role'))) return true; return false };
@@ -165,13 +167,15 @@ export function kit() {
   const PARENTS = { LI: ['UL', 'OL', 'MENU'], DD: ['DL', 'DIV'], DT: ['DL', 'DIV'], TBODY: ['TABLE'], THEAD: ['TABLE'], TFOOT: ['TABLE'], TR: ['TBODY', 'THEAD', 'TFOOT', 'TABLE'], TD: ['TR'], TH: ['TR'] };
   const role = e => {
     if (!e) return '';
-    const own = (e.getAttribute('role') ?? '').split(' ').map(r => r.trim().toLowerCase()).find(r => ROLES.has(r));
-    if ((own === 'none' || own === 'presentation') && !global(e) && !focusable(e) || own && own !== 'none' && own !== 'presentation') return own;
+    // In capitals it is no role, as in Playwright. The standard and browsers allow them.
+    const own = (e.getAttribute('role') ?? '').split(' ').map(r => r.trim()).find(r => ROLES.has(r));
+    if (own && own !== 'none' && own !== 'presentation') return own;
     const r = implicit(e);
+    if (own && !global(e, r) && !focusable(e)) return own;
     // The parts of a list or table that is only there for its looks are, too.
     if (r && !own) for (let c = e; PARENTS[c.nodeName] && up(c) && PARENTS[c.nodeName].includes(up(c).nodeName); c = up(c)) {
       const p = (up(c).getAttribute('role') ?? '').trim();
-      if ((p === 'none' || p === 'presentation') && !global(up(c)) && !focusable(up(c))) return p;
+      if ((p === 'none' || p === 'presentation') && !global(up(c), p) && !focusable(up(c))) return p;
     }
     return r;
   };
@@ -184,13 +188,16 @@ export function kit() {
     if (['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE'].includes(e.nodeName)) h = true;
     else {
       const s = style(e);
-      if (s?.visibility !== 'visible' && !(s?.display === 'contents' && e.nodeName !== 'SLOT')) h = true;
+      // An element without a box of its own is there when something in it is.
+      if (s?.display === 'contents' && e.nodeName !== 'SLOT') h = ![...e.childNodes].some(c => c.nodeType === 1 ? !ariaHidden(memo, c) : c.nodeType === 3 && drawn(c));
+      else if (s?.visibility !== 'visible' && e.nodeName !== 'SLOT') h = true;
       else if (e.nodeName !== 'OPTION' && e.nodeName !== 'OPTGROUP' && shut(e)) h = true;
       else h = away(memo, e);
     }
     memo.set(e, h);
     return h;
   };
+  const drawn = t => { const r = document.createRange(); r.selectNode(t); const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 };
   const shut = e => { const d = e.parentElement; for (let c = e, p = d; p; c = p, p = p.parentElement) if (p.nodeName === 'DETAILS' && !p.open && !(c.nodeName === 'SUMMARY' && c === p.querySelector(':scope > summary'))) return true; return false };
   const away = (memo, e) => {
     const m = memo.away ??= new Map();
@@ -228,7 +235,7 @@ export function kit() {
     const r = role(e), n = e.nodeName.toUpperCase();
     if (c.via !== 'ref' && !c.reffed) {
       const refs = ids(e, 'aria-labelledby');
-      if (refs.length) { const t = refs.map(x => part(memo, x, { seen: new Set(), via: 'ref', reffed: true })).join(' '); if (flat(t)) return t }
+      if (refs.length) { const t = refs.map(x => part(memo, x, { seen: c.seen, via: 'ref', reffed: true })).join(' '); if (t) return t }
     }
     // A field inside a label gives its value.
     if (c.inLabel && !c.top && (c.via === 'inside')) {
@@ -246,7 +253,7 @@ export function kit() {
     if (FROM_CONTENT.has(r) || !c.top || n === 'SUMMARY' && c.top) {
       c.seen.add(e);
       const t = content(memo, e, { ...c, top: false, via: 'inside', bare, inLabel: true, seen: c.seen });
-      if (c.via === 'inside' || flat(t)) return t;
+      if (c.top ? flat(t) : t) return t;
     }
     if (r !== 'presentation' && r !== 'none' || n === 'IFRAME') { c.seen.add(e); const t = e.getAttribute('title') ?? ''; if (t.trim()) return t }
     c.seen.add(e);
@@ -268,7 +275,7 @@ export function kit() {
     }
     if (n === 'METER' || n === 'PROGRESS') return labels(memo, e, c) || title;
     const child = { FIELDSET: 'LEGEND', FIGURE: 'FIGCAPTION', TABLE: 'CAPTION' }[n];
-    if (child) { for (const x of e.children) if (x.nodeName === child) return part(memo, x, { seen: new Set(), via: 'inside', inLabel: true }); return n === 'TABLE' && e.getAttribute('summary') ? e.getAttribute('summary') : title }
+    if (child) { for (const x of e.children) if (x.nodeName === child) return part(memo, x, { seen: c.seen, via: 'label', inLabel: true }); return n === 'TABLE' && e.getAttribute('summary') ? e.getAttribute('summary') : title }
     if (n === 'IMG' || n === 'AREA') { const a = e.getAttribute('alt') ?? ''; return a.trim() ? a : title }
     if (n === 'SVG' || e.ownerSVGElement) for (const x of e.children) if (x.nodeName.toUpperCase() === 'TITLE' && x.ownerSVGElement) return part(memo, x, { seen: new Set(), via: 'inside', inLabel: true, bare: true });
     if (e.ownerSVGElement && n === 'A') { const t = e.getAttribute('xlink:title') ?? ''; if (t.trim()) return t }
@@ -276,9 +283,11 @@ export function kit() {
   const generated = (e, which) => {
     const s = style(e, which), t = s?.content;
     if (!t || t === 'none' || t === 'normal' || s.display === 'none' || s.visibility === 'hidden') return '';
-    // The text after a slash is what is read aloud.
-    const alt = /\/\s*("(?:[^"\\]|\\.)*")\s*$/.exec(t), list = alt ? [alt[1]] : t.match(/"(?:[^"\\]|\\.)*"|attr\([^)]*\)/g) ?? [];
-    const out = list.map(x => x.startsWith('attr') ? e.getAttribute(x.slice(5, -1).trim()) ?? '' : x.slice(1, -1).replace(/\\(.)/g, '$1')).join('');
+    // Texts and attributes only, or it says nothing. What stands after a slash is what is read aloud.
+    let list = t.match(/"(?:[^"\\]|\\.)*"|attr\([^)]*\)|\/|[^\s"/]+/g) ?? [];
+    list = list.slice(list.indexOf('/') + 1);
+    if (list.some(x => x[0] !== '"' && !x.startsWith('attr('))) return '';
+    const out = list.map(x => x[0] === '"' ? x.slice(1, -1).replace(/\\(?:([0-9a-f]{1,6})\s?|(.))/gi, (_, h, k) => h ? String.fromCodePoint(parseInt(h, 16)) : k) : e.getAttribute(x.slice(5, -1).trim()) ?? '').join('');
     return (s.display || 'inline') !== 'inline' ? ` ${out} ` : out;
   };
   const content = (memo, e, c) => {

@@ -1,0 +1,71 @@
+/// Lets checks/wpt/wpt.mjs ask single functions of the engine. One JSON object to a line, and one line back.
+/// It is built in a folder of the tests and is no part of the released program.
+namespace owl.probe
+
+@derive(std.Json) struct In {
+    op: str
+    a: str = ""
+    b: str = ""
+    kind: str = ""
+    lines: Vec<str> = []
+    /// Bytes of a page, as pairs of digits.
+    hex: str = ""
+    yes: bool = false
+    /// What is typed or clicked, as `Page.probe_do` takes it.
+    acts: Vec<str> = []
+}
+
+@derive(std.Json) struct Out { ok: bool = true, text: str = "", title: str = "", encoding: str = "", refresh: str = "", base: str = "", list: Vec<str> = [] }
+
+fn answer(x: In, key: std.crypto.SipKey) -> Out {
+    match x.op {
+        "join" => { let u = owl.address.join(x.a, x.b) catch { owl.address.Say { text } => return Out { ok: false, text } }; Out { text: u } }
+        "typed" => { let u = owl.address.typed(x.b) catch { owl.address.Say { text } => return Out { ok: false, text } }; Out { text: u } }
+        // Cookies set by pages at the address `a`, and those that go to `b`.
+        "cookies" => {
+            let n = owl.net.Net {}
+            for l in x.lines { n.keep(x.a, l, 1_800_000_000) }
+            Out { text: n.cookies(x.b, "", false, 1_800_000_000) }
+        }
+        "tree" => {
+            let o = marrow.Options { scripting: x.yes, encoding: .Some(.Utf8) }
+            if x.kind.len() == 0 { let d = marrow.parse_with(x.a, o); return Out { text: d.dump(d.root()) } }
+            let d = marrow.parse_fragment_with(x.a, x.kind, o)
+            Out { text: d.dump(d.document_element()) }
+        }
+        "page" => {
+            let body = std.text.from_hex(x.hex) catch { _ => return Out { ok: false, text: "no hex" } }
+            let p = if x.yes { owl.page.plain(x.a, body, x.kind, key) } else { owl.page.parse(x.a, body, x.kind, key) }
+            let done = p.probe_do(x.acts)
+            if x.acts.len() > 0 { return Out { list: done } }
+            Out { text: p.text.clone(), title: p.title.clone(), encoding: p.probe_encoding(), refresh: owl.browser.refresh_to(p.refresh), base: p.base.clone(), list: p.probe_items() }
+        }
+        "decode" => {
+            let body = std.text.from_hex(x.hex) catch { _ => return Out { ok: false, text: "no hex" } }
+            let .Some(e) = marrow.encoding_for_label(x.kind) else { return Out { ok: false, text: "no such encoding" } }
+            Out { text: std.text.from_utf8_lossy(marrow.decode(body, e)) }
+        }
+        "spans" => {
+            let body = std.text.from_hex(x.hex) catch { _ => return Out { ok: false, text: "no hex" } }
+            Out { list: owl.page.parse(x.a, body, x.kind, key).probe_spans() }
+        }
+        "encoding" => Out { text: owl.page.probe_charset(x.kind) }
+        _ => Out { ok: false, text: "not known: ${x.op}" }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let key = std.crypto.SipKey.random() catch { _ => return 2 }
+        let all = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch { _ => return 2 }
+        for line in std.text.from_utf8_lossy(all.view_of()).split("\n") {
+            if line.len() == 0 { continue }
+            let out = match try std.json.decode<In>(line) {
+                .Ok(x) => answer(x, key)
+                .Err(bad) => Out { ok: false, text: bad.format() }
+            }
+            std.sys.Stdio.write_out("${std.json.encode(out)}\n") catch { _ => return 2 }
+        }
+    }
+    0
+}

@@ -44,13 +44,18 @@ jobs:
       - name: Hostile pages
         if: ${{ !cancelled() }}
         run: .github/check.sh hostile python3 checks/hostile.py
+      - name: Pictures, files, views, waiting
+        if: ${{ !cancelled() }}
+        run: .github/check.sh view python3 checks/view.py
+      - name: When a page is ready
+        if: ${{ !cancelled() }}
+        run: .github/check.sh ready python3 checks/ready.py
       - name: Library
         if: ${{ !cancelled() }}
         env:
           CHROME: ${{ steps.browser.outputs.path }}
         run: .github/check.sh library node checks/library-alone.mjs
-      # These machines have no graphics card of their own, so this only tells what is there.
-      - name: 3D, for information
+      # These machines have no graphics card of their own. The check knows that and asks for what they can do, see checks/card.py.
+      - name: 3D
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: .github/check.sh 3d python3 checks/3d.py

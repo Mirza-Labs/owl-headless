@@ -2,3 +2,6 @@ __pycache__/
 .DS_Store
 node_modules/
 out.txt
+engine/bin/
+engine/wire/target/
+engine/wire/lib/

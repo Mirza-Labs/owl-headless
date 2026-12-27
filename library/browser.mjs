@@ -127,7 +127,7 @@ export class Browser extends Emitter {
     r.on('Target.targetCrashed', () => {});
     r.on('Browser.downloadWillBegin', e => this.#download(e));
     r.on('Browser.downloadProgress', e => this._downloads.get(e.guid)?._progress(e));
-    await r.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page' }] });
+    await r.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'browser', exclude: true }, { type: 'tab', exclude: true }, {}] });
   }
   _downloads = new Map();
 

@@ -1,0 +1,43 @@
+/// The parts of a page that only tests ask for, see probe.blood.
+namespace owl.page
+
+pub fn Page.probe_encoding(p: Page) -> str { p.d.encoding().name().clone() }
+
+pub fn probe_charset(kind: str) -> str { if charset(kind) is .Some(e) { e.name().clone() } else { "" } }
+
+/// The numbered things in order: tag, `data-expectedlabel`, `data-testname`, `id`.
+pub fn Page.probe_items(p: Page) -> Vec<str> {
+    let out: Vec<str> = []
+    for n in p.items { out.push("${p.d.name(n)}\t${p.attr(n, "data-expectedlabel")}\t${p.attr(n, "data-testname")}\t${p.attr(n, "id")}") }
+    out
+}
+
+/// Clicks or types in the element with an `id` or `name`: `click ID`, `type ID TEXT`, `return ID TEXT`. `off ID` tells whether it is disabled. Gives what the last one led to:
+/// where, the kind of what is sent, and what is sent.
+pub fn Page.probe_do(mut p: Page, acts: Vec<str>) -> Vec<str> {
+    let last: Vec<str> = []
+    for a in acts {
+        let w = a.split(" ")
+        let .Some(at) = p.items.find_index({ n => p.attr(n, "id") == w[1] || p.attr(n, "name") == w[1] }) else { return ["no such item: ${w[1]}"] }
+        if w[0] == "off" { last.push(if p.click(at, "MARK") is .No { why, .. } && why == "this is disabled" { "off" } else { "on" }); continue }
+        let d = if w[0] == "click" { p.click(at, "MARK") } else { p.type_in(at, a[w[0].len() + w[1].len() + 2..a.len()].clone(), w[0] == "return", "MARK") }
+        last = match d {
+            .Stay => ["stay"]
+            .No { why, .. } => ["no", why.clone()]
+            .Go { url, post, .. } => if post is .Some(x) { ["go", url.clone(), x.0.clone(), std.text.from_utf8_lossy(x.1.view_of())] } else { ["go", url.clone()] }
+        }
+    }
+    last
+}
+
+/// The text of every `span` with its `data-cp` and `data-bytes` before it.
+pub fn Page.probe_spans(p: Page) -> Vec<str> {
+    let out: Vec<str> = []
+    let top = p.d.root()
+    let n = p.d.first_child(top)
+    while n != 0 {
+        if p.d.is_named(n, "span") { out.push("${p.attr(n, "data-cp")}\t${p.attr(n, "data-bytes")}\t${p.d.text_content(n)}") }
+        n = p.after(n, top, false)
+    }
+    out
+}

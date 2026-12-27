@@ -43,8 +43,9 @@ await chromium.launch({ args: ['--use-angle=swiftshader'] });
 
 ## What is there
 
-Every function was compared with Playwright 1.64.1 on macOS with Chrome 145: 142 cases with the same steps and the same browser program. The results are the same. Of 41 pictures and PDFs one differed, by one step of colour in a gradient, and only with the graphics card.
-Linux has not been tried.
+Every function was compared with Playwright 1.64.1 on macOS with Chrome 145: 143 cases with the same steps and the same browser program. The results are the same. Of 41 pictures and PDFs one differed, by one step of colour in a gradient, and only with the graphics card.
+With Chrome 161 and the graphics card two of the 143 cases (a click or a script that leads to another page) and four pictures (three of them of a phone) differ; that is not solved yet.
+On Linux only `library-alone.mjs` has been run, not the comparison with Playwright.
 
 | Part | Functions |
 | --- | --- |
@@ -113,6 +114,17 @@ Options that Playwright does not know either are ignored, as there.
 
 There is no "stealth" mode. `navigator.webdriver` is true, as with Playwright, and options that hide this are refused.
 
+## Pages of strangers
+
+The library does what Playwright does, so that scripts work as before. The guards of the server for agents are not in it:
+
+- **Keys and clicks go to the page that is open at that moment.** `keyboard`, `mouse` and `evaluate` do not ask which one it is. A locator is looked for again on a page that has come meanwhile. A click checks that the element is what lies there, but the page can still leave between that and the button.
+  If it matters, look at `page.url()` before, or stop the page from leaving with `page.route`. No check of a script closes this fully.
+- A page can open other programs, such as your mail program with `mailto:`.
+- After a click a page can open the colour sampler and small windows of the system on your screen, ask for passkeys, and keep the display awake.
+
+For websites that you do not trust use the server.
+
 ## No leftovers
 
 `browser.close()` ends all processes and deletes the folder of the profile. The same happens after an error that nobody catches, `process.exit()`, Ctrl+C and a kill: `watch.py` is a process of its own and notices that the script is gone.
@@ -139,3 +151,5 @@ node checks/library-alone.mjs --playwright /path/to/node_modules/playwright-core
 
 The first runs every case once with Playwright and once with Owl Headless, in the same browser program, on pages of a small server on this computer, and compares results, errors, the order of events, and pictures point by point.
 `--software` does the same without the graphics card. The second looks at what has no counterpart: missing functions, the limits, and that nothing is left over however a script ends.
+
+The official web-platform-tests for roles and names run through `getByRole`, too: see [WPT.md](WPT.md). Where they and Playwright disagree, the library does what Playwright does. So `role="BUTTON"` in capitals is no button here, though it is one for a browser.

@@ -1,0 +1,393 @@
+/// Throws random pages, addresses, headers and messages at the engine, to find what would end it. See checks/fuzz.py.
+/// It is built in a folder of the tests and is no part of the released program. The same number always makes the same case.
+namespace owl.fuzz
+
+const NOW: i64 = 1_800_000_000
+
+/// Random numbers that can be made again.
+pub struct Dice { s: u64 }
+
+pub fn Dice.new(seed: u64) -> Dice { let d = Dice { s: seed }; let _ = d.next(); d }
+
+@overflow(wrap)
+fn Dice.next(mut d: Dice) -> u64 {
+    d.s = d.s + 0x9E3779B97F4A7C15
+    let z = (d.s ^ (d.s >> 30)) * 0xBF58476D1CE4E5B9
+    let y = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    y ^ (y >> 31)
+}
+
+/// Below `n`.
+pub fn Dice.pick(mut d: Dice, n: u64) -> u64 { d.next() % n }
+fn Dice.often(mut d: Dice, percent: u64) -> bool { d.pick(100) < percent }
+fn Dice.one(mut d: Dice, all: [str]) -> str { all[d.pick(all.len)].clone() }
+
+const ODD: [str; 72] = ["", " ", "a", "ab", "ü", "é", "ß", "€", "İ", "ﬀ", "ﷺ", "😀", "👩‍👩‍👧", "\u{0}", "\u{1}", "\u{7F}", "\u{85}", "\u{A0}", "\u{AD}", "\u{200B}", "\u{200D}", "\u{202E}", "\u{2028}", "\u{FEFF}", "\u{FFFD}", "\u{10FFFF}", "\u{E0041}", "\u{301}", "\t", "\n", "\r", "\r\n", "[", "]", "[1", "[１", "[\u{200D}2 x]", "&", "&amp", "&#0;", "&#x110000;", "&#xD800;", "&notit;", "&nbsp", "<", ">", "\"", "'", "`", "=", "%", "%zz", "%C3", "%00", "\\", "/", "//", "?", "#", ":", "：", "@", ";", ",", "|", "- ", "owl-engine:", "OWL-ENGINE  ：x", "more characters: ", "ownerowl-engine:owl-engine", "99999999999999999999", "-1"]
+const TAGS: [str; 93] = ["a", "a", "a", "b", "i", "p", "p", "div", "div", "span", "h1", "h6", "ul", "li", "table", "tr", "td", "th", "tbody", "caption", "colgroup", "col", "form", "form", "input", "input", "input", "button", "button", "select", "option", "optgroup", "textarea", "label", "label", "fieldset", "legend", "details", "summary", "dialog", "img", "picture", "canvas", "video", "audio", "iframe", "frame", "frameset", "noscript", "script", "style", "template", "slot", "svg", "title", "math", "mi", "annotation-xml", "foreignObject", "desc", "pre", "listing", "xmp", "plaintext", "br", "hr", "base", "meta", "link", "head", "body", "html", "title", "datalist", "map", "area", "object", "marquee", "nobr", "font", "ruby", "rt", "rp", "main", "nav", "my-box", "app-root", "model-viewer", "ü-x", "image", "menuitem", "selectedcontent", "search"]
+const NAMES: [str; 54] = ["href", "href", "href", "id", "id", "id", "for", "for", "form", "name", "name", "value", "value", "type", "type", "type", "action", "formaction", "method", "formmethod", "enctype", "formenctype", "target", "rel", "referrerpolicy", "class", "style", "hidden", "disabled", "checked", "selected", "multiple", "readonly", "open", "role", "contenteditable", "aria-label", "aria-labelledby", "aria-labelledby", "aria-checked", "alt", "title", "placeholder", "src", "width", "height", "onclick", "slot", "shadowrootmode", "http-equiv", "content", "popover", "charset", "ü"]
+const VALUES: [str; 62] = ["x", "y", "z", "x", "y", "x y", "x y z x ü", "post", "get", "dialog", "POST", "multipart/form-data", "text/plain", "_blank", "text", "password", "submit", "image", "checkbox", "radio", "file", "hidden", "reset", "button", "number", "search", "link", "tab", "switch", "option", "menuitem", "true", "false", "on", "open", "closed", "refresh", "referrer", "no-referrer", "origin", "same-origin", "noreferrer", "_charset_", "display:none", "visibility : hidden", "0", "1", "0;url=/n", "0; URL='/ü", "3 url=\"", "5,url", "root", "app", "importmap", "module", "return false", "#", "#x", "#cite_ref", "doc-backlink", "content-type", "text/html; charset=shift_jis"]
+const LABELS: [str; 44] = ["utf-8", "utf8", "UTF-8", "utf-16le", "utf-16be", "utf-16", "windows-1251", "windows-1252", "iso-8859-1", "iso-8859-8-i", "shift_jis", "euc-jp", "iso-2022-jp", "iso-2022-jp", "gbk", "gb18030", "big5", "euc-kr", "koi8-r", "koi8-u", "macintosh", "x-mac-cyrillic", "ibm866", "windows-874", "x-user-defined", "replacement", "iso-2022-kr", "hz-gb-2312", "latin1", "ascii", "utf-7", "ü", "", " utf-8 ", "\"utf-8", "'gbk'", "utf-8\"", "windows-1258", "iso-8859-16", "unicode", "cp1252", "l5", "\u{0}", "none"]
+const HOSTS: [str; 46] = ["a.example", "b.example", "shop.a.example", "A.Example.", "a.example:80", "a.example:443", "a.example:8080", "a.example:0", "a.example:99999", "a.example:22", "a.example:", "a.example:ü", "user@a.example", "user:pw@a.example", "@a.example", "localhost", "x.localhost", "127.0.0.1", "127.1", "0x7f.1", "0177.0.0.1", "2130706433", "1.2.3.4.5", "256.256.256.256", "[::1]", "[::1", "[::ffff:1.2.3.4]", "[1:2:3:4:5:6:7:8:9]", "[v1.x]", "::1", "müller.example", "xn--mller-kva.example", "xn--", "xn--a-ü.example", "xn--999999999.example", "ß.example", "co.uk", "x.co.uk", "github.io", "me.github.io", "www.ck", ".", "..", "a..b", "٣.example", "ـ.example"]
+const SCHEMES: [str; 28] = ["http", "https", "https", "https", "HTTPS", "http", "h t t p", "ht\ntps", "javascript", "JavaScript", "java\tscript", "data", "mailto", "tel", "sc", "file", "ftp", "ws", "blob", "about", "view-source", "foo", "a+b", "-x", "1x", "ü", "x-ü", ""]
+
+pub struct World { dice: Dice, pages: [std.bytes.Bytes] }
+
+/// A few odd things after another.
+fn Dice.word(mut d: Dice) -> str {
+    let out = ""
+    for _ in 0..d.pick(4) { out.push(if d.often(70) { d.one(ODD) } else { d.one(VALUES) }) }
+    out
+}
+
+pub fn Dice.address(mut d: Dice) -> str {
+    let out = ""
+    if d.often(15) { out.push(d.word()) }
+    if d.often(60) { out.push(d.one(SCHEMES)); out.push(":") }
+    if d.often(75) { out.push(d.one(["//", "//", "//", "/", "\\\\", "///", "/\\", "", "\t//"])); out.push(d.one(HOSTS)); if d.often(10) { out.push(d.word()) } }
+    for _ in 0..d.pick(5) {
+        out.push(d.one(["/", "/", "/", "\\", "?", "#", "&", "=", ";", ":", "/../", "/./", "/%2e%2E/", "/%", "@"]))
+        out.push(d.word())
+    }
+    if d.often(1) { for _ in 0..d.pick(3000) { out.push("aü/") } }
+    out
+}
+
+/// Something for an attribute: mostly what the engine looks at.
+fn Dice.value(mut d: Dice) -> str {
+    match d.pick(6) { 0 => d.address(), 1 | 2 => d.word(), _ => d.one(VALUES) }
+}
+
+/// Bytes that are no letters.
+const BROKEN: [[u8; 4]; 8] = [[0xFF, 0xFE, 0x41, 0], [0xC3, 0x28, 0xC3, 0xC3], [0xED, 0xA0, 0x80, 0x31], [0xF4, 0x90, 0x80, 0x80], [0xF0, 0x9F, 0x98, 0x3C], [0x1B, 0x24, 0x42, 0x22], [0x81, 0x30, 0x81, 0x30], [0x8F, 0xA1, 0xFE, 0x5C]]
+
+fn Dice.tag(mut d: Dice, mut out: std.bytes.Bytes) {
+    out.push_byte('<')
+    out.push_str(d.one(TAGS))
+    for _ in 0..d.pick(6) {
+        out.push_byte(' ')
+        out.push_str(d.one(NAMES))
+        if d.often(12) { continue }
+        out.push_byte('=')
+        let q = d.one(["\"", "\"", "'", ""])
+        out.push_str(q)
+        out.push_str(if q.len() > 0 { d.value().replace(q, "") } else { d.value().replace(" ", "") })
+        if d.often(3) { out.push_bytes(BROKEN[d.pick(8)]) }
+        out.push_str(q)
+    }
+    out.push_str(d.one([">", ">", ">", ">", "/>", " / >", "", "<"]))
+}
+
+/// A page from a grammar of its own: only things that mean something, in any order.
+pub fn Dice.page(mut d: Dice) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    if d.often(50) { out.push_str("<!doctype html>") }
+    let most = if d.often(5) { 400u64 } else { 50u64 }
+    for _ in 0..d.pick(most) {
+        match d.pick(20) {
+            0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 => d.tag(mut out)
+            9 | 10 | 11 | 12 => { out.push_str("</"); out.push_str(d.one(TAGS)); out.push_byte('>') }
+            13 | 14 | 15 | 16 => out.push_str(d.word())
+            17 => out.push_bytes(BROKEN[d.pick(8)])
+            18 => out.push_str(d.one(["<!--", "-->", "--!>", "<![CDATA[", "]]>", "<!", "</", "<?x", "<!doctype", "<!--->", "</ü>", "<ü", "<a ü='ü", "<!doctype ü public \"ü"]))
+            _ => { let t = d.one(["b", "i", "div", "li", "table", "label", "select", "details", "form", "svg", "template", "font", "a"]); for _ in 0..d.pick(60) { out.push_str("<$t>") } }
+        }
+    }
+    out
+}
+
+/// A page that has the same few things again and again: what takes little for one of them may take for ever for all. Up to 16 MB, as the
+/// largest that the engine takes.
+fn Dice.heavy(mut d: Dice) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let most = [100_000u64, 1_000_000, 4_000_000, 15_000_000][d.pick(4)]
+    let kinds = 1 + d.pick(3)
+    for _ in 0..kinds {
+        let unit = std.bytes.Bytes.new()
+        for _ in 0..1 + d.pick(4) {
+            match d.pick(8) {
+                0 => unit.push_str(d.word())
+                1 => { unit.push_str("</"); unit.push_str(d.one(TAGS)); unit.push_byte('>') }
+                _ => d.tag(mut unit)
+            }
+        }
+        if unit.len() > 0 && unit.len() < 5000 { let n = out.len(); while out.len() < n + most / kinds { out.push_bytes(unit.view_of()) } }
+    }
+    out
+}
+
+/// Another version of something: bytes gone, new, twice, or from elsewhere.
+pub fn Dice.change(mut d: Dice, was: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(was)
+    for _ in 0..1 + d.pick(8) {
+        let all = std.bytes.Bytes.new()
+        let n = out.len()
+        let from = d.pick(n + 1)
+        let to = std.num.min(n, from + d.pick(if d.often(20) { 200 } else { 6 }))
+        let b = out.view_of()
+        all.push_bytes(b[0..from])
+        match d.pick(8) {
+            0 => ()
+            1 => all.push_byte(d.pick(256).to_u8())
+            2 => { all.push_bytes(b[from..to]); all.push_bytes(b[from..to]) }
+            3 => all.push_str(d.one(ODD))
+            4 => d.tag(mut all)
+            5 => all.push_bytes(BROKEN[d.pick(8)])
+            6 => { let at = d.pick(n + 1); all.push_bytes(b[at..std.num.min(n, at + 40)]) }
+            _ => { all.push_str(d.one(ODD)); all.push_bytes(b[from..to]) }
+        }
+        all.push_bytes(b[to..n])
+        out = all
+    }
+    out
+}
+
+pub fn Dice.kind(mut d: Dice) -> str {
+    let out = d.one(["text/html", "text/html", "text/html", "application/xhtml+xml", "text/plain", "application/json", "text/html ", "TEXT/HTML", "image/png", "", ";", "ü", "application/ü+xml"])
+    for _ in 0..d.pick(3) {
+        out.push(d.one([";", "; ", " ;", ";;", ","]))
+        out.push(d.one(["charset=", "charset=", "charset =", "CHARSET=", "x=", "charset=\"", "charset=\\", "ü=", "=", "charset"]))
+        out.push(d.one(LABELS))
+        if d.often(20) { out.push(d.one(["\"", "\\", "\"x", "ü"])) }
+    }
+    out
+}
+
+pub fn Dice.cookie(mut d: Dice) -> str {
+    let out = d.one(["a=1", "b=2", "__Host-a=1", "__Secure-b=2", "=x", "x", "", "=", "ü=ü", "a=\"b;c\"", "__http-x=1", "sid=€"])
+    if d.often(20) { out.push(d.word()) }
+    for _ in 0..d.pick(7) {
+        out.push(d.one([";", "; ", " ; ", ";;"]))
+        match d.pick(9) {
+            0 => { out.push("Domain="); out.push(d.one(HOSTS)) }
+            1 => { out.push("Domain="); out.push(d.one(["", ".", "..", ".a.example", "example", "ü", ".ü", "a.example.", "0.1"])) }
+            2 => { out.push("Path="); out.push(d.one(["", "/", "/a", "/ü", "ü", "/a/b/", "//", "/a/../b", "/a?b"])) }
+            3 => { out.push("Max-Age="); out.push(d.one(["", "0", "-1", "-", "5", "99999999999999999999999", "9223372036854775807", "-9223372036854775809", "1e9", "ü", "3600"])) }
+            4 | 5 => {
+                out.push("Expires=")
+                for _ in 0..d.pick(8) { out.push(d.one(["Wed", "Thu,", "31", "30", "00", "0", "99", "Feb", "feb", "Jan", "ü", "é9", "😀", "a€", "9999", "1601", "1600", "70", "69", "23:59:59", "24:00:00", "1:2:3", "1:2", "::", "99:99:99", "12:00:0ü", "GMT", "2038", "00000", "Ju", "\t"])); out.push(d.one([" ", "-", "", ", "])) }
+            }
+            6 => out.push(d.one(["Secure", "HttpOnly", "Partitioned", "secure=x", "SECURE", " httponly "]))
+            7 => { out.push("SameSite="); out.push(d.one(["Strict", "lax", "None", "", "ü", "none "])) }
+            _ => out.push(d.word())
+        }
+    }
+    out
+}
+
+/// What the network of the tests answers, for the number of a request. Without line breaks in values, as the real one makes sure.
+pub fn World.reply(mut w: World) -> (u16, str, std.bytes.Bytes) {
+    let d = w.dice
+    let head = ""
+    let status: u64 = 200
+    if d.often(25) { status = [301u64, 302, 303, 307, 308, 401, 403, 404, 429, 500, 204, 304, 100, 999][d.pick(14)] }
+    let add = ""
+    if d.often(92) { add.push("content-type: ${d.kind()}\n") }
+    if status > 300 && status < 309 && d.often(95) { add.push("location: ${line(d.address())}\n") }
+    for _ in 0..d.pick(4) { add.push("set-cookie: ${line(d.cookie())}\n") }
+    if d.often(8) { add.push("refresh: ${line("${d.one(["0", "1", "5", "6", "0.5", ".", "", "ü", "99999999999999999999"])}${d.one([";", ",", " ", ""])}${d.one(["url=", "URL =", "url", "'", "\"", ""])}${d.address()}")}\n") }
+    if d.often(8) { add.push("content-encoding: ${line(d.one(["gzip", "br", "deflate", "identity", "gzip, br", "ü", "gzip,gzip,gzip", " GZIP ", ","]))}\n") }
+    if d.often(15) { add.push("referrer-policy: ${line(d.one(["no-referrer", "origin", "same-origin, ü", "unsafe-url", ",", "ü"]))}\n") }
+    if d.often(8) { add.push("strict-transport-security: ${line(d.one(["max-age=1", "max-age=\"99999999999999999999\"", "max-age=0", "max-age=5; includeSubDomains", "max-age", "=", "ü;ü=ü", "max-age=99999999999999"]))}\n") }
+    if d.often(3) { add.push("ü: ü\n:\n: \nx\n") }
+    head.push(add)
+    let body = if w.pages.len > 0 && d.often(50) { let at = d.pick(w.pages.len); d.change(w.pages[at].view_of()) } else { d.page() }
+    w.dice = d
+    (status.to_u16(), head, body)
+}
+
+fn line(s: str) -> str { s.replace("\n", " ").replace("\r", " ") }
+
+fn act(mut d: Dice, mut b: owl.browser.Browser) -> u64 needs { owl.wire.Wire, std.sys.Clock, std.sys.Random } {
+    let item = if d.often(90) { d.pick(12) } else { d.pick(400) }
+    let a = match d.pick(16) {
+        0 | 1 => { let u = if d.often(70) { "https://${d.one(HOSTS)}/${d.pick(1000)}" } else { d.address() }; let new = d.often(20); let from = if d.often(20) { d.address() } else { "" }; b.open(u, new, from) }
+        2 | 3 | 4 | 5 | 6 => b.click(item)
+        7 | 8 | 9 => { let t = d.word(); let send = d.often(50); b.type_in(item, t, send) }
+        10 => { let n = if d.often(80) { d.pick(3000) } else { d.next() }; b.read(n) }
+        11 => b.back()
+        12 => { let t = 1 + d.pick(6); let close = d.often(30); b.tab(t, close) }
+        13 => b.list()
+        _ => {
+            // All that Owl Headless gets, and gives back.
+            let s = std.json.encode(b.state())
+            assert s.len() > 0
+            b.read(0)
+        }
+    }
+    a.text.len() + a.url.len() + a.chrome.len()
+}
+
+/// One case of a part. Gives a number, so that nothing is left out as useless.
+fn once(part: str, seed: u64, pages: [std.bytes.Bytes], key: std.crypto.SipKey) -> u64 needs { std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+    let d = Dice.new(seed)
+    match part {
+        "page" | "change" => {
+            let body = if part == "page" { d.page() } else { let at = d.pick(pages.len); d.change(pages[at].view_of()) }
+            let kind = d.kind()
+            let url = "https://a.example/dir/${d.pick(9)}"
+            let p = if d.often(8) { owl.page.plain(url, body.view_of(), kind, key) } else { owl.page.parse(url, body.view_of(), kind, key) }
+            let sum = p.text.len() + p.title.len() + owl.browser.refresh_to(p.refresh).len()
+            // What is shown must be the same text again, cut anywhere.
+            let n = p.text.char_count()
+            let at = d.pick(n + 2)
+            let size = d.pick(30)
+            sum += p.part(at, size).len()
+            for i in 0..std.num.min(p.items.len(), 40) {
+                let deed = if d.often(50) { p.click(i, "MARK") } else { let t = d.word(); let send = d.often(50); p.type_in(i, t, send, "MARK") }
+                if deed is .Go { url: u, post, .. } { sum += u.len(); if post is .Some(x) { sum += x.1.len() }; assert u.starts_with("http") && !u.contains(" ") && !u.contains("\n") }
+            }
+            p.read(key)
+            let q = owl.page.parse(url, d.page().view_of(), kind, key)
+            q.again(p.typed)
+            sum + p.text.len()
+        }
+        // The page of a case, to look at.
+        "show-page" | "show-change" | "show-heavy" => {
+            let body = if part == "show-page" { d.page() } else if part == "show-heavy" { d.heavy() } else { let at = d.pick(pages.len); d.change(pages[at].view_of()) }
+            std.sys.Stdio.write_out(body.view_of()) catch { _ => () }
+            0
+        }
+        // Pages of the file as they are.
+        "given" | "heavy" => {
+            let body = if part == "heavy" { d.heavy() } else { let x = std.bytes.Bytes.new(); x.push_bytes(pages[seed % 1_000_000_000].view_of()); x }
+            let p = owl.page.parse("https://a.example/", body.view_of(), "text/html", key)
+            // The first and the last thing to use: the last is often what sends all others.
+            let sum: u64 = 0
+            for i in [0u64, 1, std.num.max(p.items.len(), 1) - 1] {
+                if p.click(i, "MARK") is .Go { url, .. } { sum += url.len() }
+                if p.type_in(i, "ü", true, "MARK") is .Go { url, .. } { sum += url.len() }
+            }
+            p.read(key)
+            sum + p.text.len()
+        }
+        "letters" => {
+            // Every encoding with bytes that are most often part of a longer letter.
+            let e = marrow.encoding_for_label(d.one(LABELS)) ?? return 0
+            let x = std.bytes.Bytes.new()
+            let high = d.pick(100)
+            for _ in 0..d.pick(300) { let b = if d.often(high) { 0x80 + d.pick(128) } else if d.often(5) { 0x1Bu64 } else { d.pick(128) }; x.push_byte(b.to_u8()) }
+            owl.page.tidy(marrow.decode(x.view_of(), e).view_of()).len() + (if marrow.sniff(x.view_of()).0 == e { 1u64 } else { 0u64 })
+        }
+        "address" => {
+            let a = d.address()
+            let b = d.address()
+            let base = owl.address.typed(a) catch { _ => "https://a.example/x?y#z" }
+            let u = owl.address.join(base, b) catch { owl.address.Say { text, .. } => return text.len() }
+            // An address that came out must stay the same when it goes in again, or two looks at it could differ.
+            let v = owl.address.join("", u) catch { owl.address.Say { text, .. } => { std.sys.Stdio.eprintln("not taken again: $u: $text"); "" } }
+            if v != u { std.sys.Stdio.eprintln("not the same again: $u $v") }
+            assert v == u
+            let host = owl.address.host_of(u)
+            assert host.len() > 0 && !host.contains("@")
+            let n = owl.net.Net {}
+            n.keep(u, d.cookie(), NOW)
+            owl.address.path_of(u).len() + owl.address.owner(host).len() + owl.address.whole(u).len() + owl.address.origin(u).len() + n.safer(u, base, NOW).len() + owl.net.refer(base, u, "").len() + (if owl.address.same_site(base, u) { 1u64 } else { 0u64 }) + (if owl.address.is_shared(b) { 1u64 } else { 0u64 }) + owl.address.owner(b).len()
+        }
+        "header" => {
+            let n = owl.net.Net {}
+            let host = d.one(HOSTS)
+            for _ in 0..1 + d.pick(5) { let secure = d.often(60); let l = d.cookie(); n.keep(if secure { "https://$host/a/b?c" } else { "http://$host/a" }, l, NOW + d.pick(9).to_i64()) }
+            let s = d.word()
+            n.secure("https://$host/", "max-age=$s;$s", NOW)
+            let r = d.address()
+            let c = n.cookies("https://$host/a/", r, d.often(50), NOW + 5)
+            let k = d.kind()
+            let both = owl.net.parted(owl.net.source(r, k))
+            c.len() + owl.browser.refresh_to("${d.pick(9)};url=$r").len() + owl.browser.refresh_to("$s$r").len() + owl.net.policy_of("$s,$r", "").len() + owl.net.plain_word(r).len() + both.0.len() + owl.page.parse("https://a.example/", s, k, key).text.len()
+        }
+        "browse" => {
+            provide { owl.wire.Wire.Fake(seed, pages) } {
+                let b = owl.browser.Browser.new(d.often(10)) catch { _ => return 0 }
+                let sum = b.open("https://a.example/${d.pick(1000)}", false, "").text.len()
+                for _ in 0..3 + d.pick(12) { sum += act(mut d, mut b) }
+                sum
+            }
+        }
+        "agent" => {
+            provide { owl.wire.Wire.Fake(seed, pages) } {
+                let b = owl.browser.Browser.new(false) catch { _ => return 0 }
+                let s = owl.agent.session() catch { _ => return 0 }
+                let sum: u64 = 0
+                for l in ["{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}", "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"] {
+                    if d.often(95) { owl.agent.hear(mut s, mut b, l) catch { _ => return 1 } }
+                }
+                for _ in 0..6 {
+                    let l = message(mut d)
+                    let bytes = if d.often(60) { d.change(l) } else { let x = std.bytes.Bytes.new(); x.push_str(l); x }
+                    // An error here ends the program with a word to the agent. No single line may do that.
+                    let went = match try owl.agent.hear(mut s, mut b, bytes.view_of()) { .Ok(_) => true, .Err(_) => false }
+                    assert went
+                    if s.has_outbound() { for m in s.take_outbound() { sum += m.bytes.len() } }
+                    let _ = owl.agent.from_owl(mut b, bytes.view_of())
+                }
+                sum
+            }
+        }
+        "packed" => {
+            let at = d.pick(pages.len)
+            let how = d.one(["gzip", "br", "deflate", "x-gzip"])
+            let x = std.bytes.Bytes.new()
+            // Mostly only one bit, or it would be thrown out at its beginning.
+            if d.often(15) { x = d.change(pages[at].view_of()) } else {
+                let from = d.pick(pages[at].len())
+                let bit = d.pick(8).to_u8()
+                for i in 0..pages[at].len() { let b = pages[at].view_of()[i]; x.push_byte(if i == from { b ^ (1u8 << bit) } else { b }) }
+            }
+            let out = owl.net.unpack(x.into_vec(), if d.often(80) { if at % 3 == 0 { "gzip" } else if at % 3 == 1 { "br" } else { "deflate" } } else { how }) catch { _ => return 0 }
+            out.len()
+        }
+        _ => { assert false; 0 }
+    }
+}
+
+fn message(mut d: Dice) -> str {
+    let n = d.one(["0", "1", "2", "-1", "1.5", "1e400", "99999999999999999999999", "18446744073709551615", "\"1\"", "null", "true", "[]", "{}"])
+    let t = std.json.encode(d.word())
+    let args = d.one(["{\"url\":$t}", "{\"url\":\"https://a.example/$n\"}", "{\"url\":\"https://a.example/\",\"new_tab\":$n}", "{\"item\":$n}", "{\"item\":0}", "{\"item\":1,\"text\":$t,\"submit\":true}", "{\"item\":$n,\"text\":$t}", "{\"from\":$n}", "{\"tab\":$n}", "{\"tab\":1,\"close\":true}", "{}", "[]", "null", t.clone()])
+    let name = d.one(["open", "open", "read", "click", "type", "back", "tabs", "tab", "press", "mouse", "script", "screenshot", "none", "ü"])
+    match d.pick(9) {
+        0 => "{\"jsonrpc\":\"2.0\",\"id\":$n,\"method\":${d.one(["\"ping\"", "\"tools/list\"", "\"resources/list\"", "\"prompts/get\"", "\"logging/setLevel\"", "\"initialize\"", "\"notifications/cancelled\"", "\"notifications/initialized\"", t])},\"params\":$args}"
+        1 => "{\"owl_cookies\":[{\"name\":$t,\"value\":$t,\"domain\":\"a.example\",\"path\":$t,\"alone\":true,\"secure\":false,\"http\":false,\"apart\":false,\"site\":$t,\"until\":$n}],\"owl_safe\":[{\"host\":$t,\"below\":true,\"until\":$n}]}"
+        2 => "${"[".repeat(d.pick(400))}{\"jsonrpc\":\"2.0\",\"id\":$n}"
+        3 => "{\"jsonrpc\":\"2.0\",\"id\":$n,\"result\":$args}"
+        _ => "{\"jsonrpc\":\"2.0\",\"id\":${d.pick(99)},\"method\":\"tools/call\",\"params\":{\"name\":${std.json.encode(name)},\"arguments\":$args}}"
+    }
+}
+
+fn number(s: str) -> u64 { std.num.parse_u64(s) catch { _ => 0 } }
+
+/// fuzz PART SEED FROM TO STEP [FILE]: FILE has pages, each with its length in 8 digits before it. Says where it is after every STEP cases.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() < 5 { return 2 }
+        let seed = number(a[1])
+        let from = number(a[2])
+        let to = number(a[3])
+        let step = number(a[4])
+        let pages: Vec<std.bytes.Bytes> = []
+        if a.len() > 5 {
+            let all = std.sys.Fs.read(a[5]) catch { _ => return 2 }
+            let at: u64 = 0
+            while at + 8 <= all.len() {
+                let size = std.num.parse_u64(std.text.from_utf8_lossy(all.view_of()[at..at + 8])) catch { _ => return 2 }
+                let one = std.bytes.Bytes.new()
+                one.push_bytes(all.view_of()[at + 8..at + 8 + size])
+                pages.push(one)
+                at += 8 + size
+            }
+        }
+        let key = std.crypto.SipKey.from_bytes([7; 16])
+        let sum: u64 = 0
+        for i in from..to {
+            if i % step == 0 { std.sys.Stdio.write_out("at $i\n") catch { _ => return 2 } }
+            let begun = std.sys.Clock.now()
+            sum = (sum + once(a[0], seed * 1_000_000_000 + i, pages.view_of(), key)) % 1_000_000_007
+            let ms = (std.sys.Clock.now() - begun) / 1_000_000
+            if ms > 2000 { std.sys.Stdio.write_out("slow $i $ms\n") catch { _ => return 2 } }
+        }
+        std.sys.Stdio.write_out("done $sum\n") catch { _ => return 2 }
+    }
+    0
+}

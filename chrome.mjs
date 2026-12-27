@@ -23,6 +23,8 @@ const NAME = 'owl-headless-';
 const FREE = 2000;
 /** The most bytes in one message of Chrome. A page can make it as long as it likes by writing to the console. */
 const MUCH = 64 * 1048576;
+/** Where windows are put: far from every screen. Without a window Chrome still opens the small ones for dates and colours, beside where its own would be. */
+export const ASIDE = -20000;
 /** Where addresses for the mail program are sent instead. There is no such computer, and nothing is loaded from there. */
 export const NOWHERE = 'https://owl-headless.invalid/';
 
@@ -53,7 +55,8 @@ export function profile() {
   return mkdtempSync(join(tmpdir(), `${NAME}${process.pid}-`));
 }
 
-/** Settings that Chrome takes only from its profile. */
+/** Settings for the profile. Not every browser reads them: Google Chrome leaves out the first, a headless shell both. So nothing may depend on them
+ *  alone: see `kept` in browser.mjs and `flags`. */
 function settle(o, dir) {
   const file = join(dir, 'Default/Preferences');
   if (existsSync(file)) return;
@@ -71,7 +74,7 @@ function settle(o, dir) {
 const TIMER = '--enable-features=ForceMacVSyncTimerForDebugging';
 
 const flags = (o, dir) => [
-  '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${dir}`, `--window-size=${o.wide},${o.high}`,
+  '--headless=new', '--remote-debugging-pipe', `--user-data-dir=${dir}`, `--window-size=${o.wide},${o.high}`, `--window-position=${ASIDE},${ASIDE}`,
   '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--disable-speech-api', '--deny-permission-prompts',
   // Never asks for the person's keychain.
   '--use-mock-keychain', '--password-store=basic',
@@ -81,9 +84,13 @@ const flags = (o, dir) => [
   // Pages kept for going back, or loaded before they are needed, take memory.
   '--disable-features=BackForwardCache,SpareRendererForSitePerProcess,Prerender2,Translate,MediaRouter,OptimizationHints,GlobalMediaControls,DialMediaRouteProvider',
   '--disable-backgrounding-occluded-windows',
-  ...(o.no3d ? ['--disable-gpu', '--disable-3d-apis', '--disable-software-rasterizer', '--disable-blink-features=WebGPU', ...(MAC ? [TIMER] : [])] : MAC ? ['--use-angle=metal', TIMER] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan']),
+  // What would show something on the screen of the person: the colour sampler, windows for sharing, for the screen, for passkeys and sign-ins of the system, and pages in small windows.
+  `--disable-blink-features=EyeDropperAPI,WebShare,GetDisplayMedia,DocumentPictureInPictureAPI,WebAuth,FedCm,WebIdentityDigitalCredentials${o.no3d ? ',WebGPU' : ''}`,
+  ...(o.no3d ? ['--disable-gpu', '--disable-3d-apis', '--disable-software-rasterizer', ...(MAC ? [TIMER] : [])] : MAC ? ['--use-angle=metal', TIMER] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan']),
   // `<-loopback>`: also what is on this computer, or it would be reached directly.
-  ...(o.port ? [`--proxy-server=socks5://127.0.0.1:${o.port}`, '--proxy-bypass-list=<-loopback>'] : []),
+  ...(o.port ? [`--proxy-server=socks5://127.0.0.1:${o.port}`, '--proxy-bypass-list=<-loopback>',
+    // The small browser does not read the setting for this in the profile.
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] : []),
   'about:blank',
 ];
 
@@ -148,6 +155,9 @@ export class Chrome {
     if (!this.dead) this.to.write(JSON.stringify({ id: ++this.#last, method, params, sessionId }) + '\0');
     return this.#last;
   }
+
+  /** Has the watcher count another program of ours too. */
+  beside(pid) { if (!this.dead) this.watcher.stdin.write(pid + '\n') }
 
   /** Ends all waiting of the current call. */
   stop() {

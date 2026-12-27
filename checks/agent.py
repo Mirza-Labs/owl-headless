@@ -1,5 +1,5 @@
 """Checks the server as an agent uses it: python3 checks/agent.py [options of server.mjs]. Pages come from this computer only."""
-import base64,re,functools,http.server,json,os,subprocess,sys,threading,time
+import base64,card,re,functools,http.server,json,os,subprocess,sys,threading,time
 here=os.path.dirname(os.path.abspath(__file__)); start=["node",os.path.join(here,"../server.mjs")]+sys.argv[1:]
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -9,6 +9,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         if s.path.startswith("/late"):
             time.sleep(1.2); s.send_response(200); s.send_header("content-type","text/html"); s.end_headers()
             s.wfile.write(b"<!doctype html><title>Late</title><p>Late text<p id=x></p><script>setTimeout(()=>x.textContent='Built by script',200)</script>"); return
+        if s.path in("/framed","/inframe"):
+            s.send_response(200); s.send_header("content-type","text/html"); s.end_headers()
+            s.wfile.write((f"<!doctype html><title>Framed</title><p>outside<iframe src='http://localhost:{port}/inframe'></iframe>" if s.path=="/framed" else "<!doctype html><p>inside<script>console.error('inside a frame '+window.early);alert('frame asks');nothere.x</script>").encode()); return
         if s.path=="/never": time.sleep(24)
         if s.path=="/data.json": time.sleep(1.5); s.path="/shop.html"
         if s.path=="/slow.png": time.sleep(9)
@@ -20,7 +23,15 @@ def rpc(method,params):
     global n; n+=1; p.stdin.write(json.dumps({"jsonrpc":"2.0","id":n,"method":method,"params":params})+"\n"); p.stdin.flush()
     r=json.loads(p.stdout.readline()); assert r['id']==n,r; return r
 def tool(name,**a):
-    t=time.time(); r=rpc("tools/call",{"name":name,"arguments":a}); tool.ms=int((time.time()-t)*1000); r=r['result']; return r['content'][0].get('text',r['content'][0]),bool(r.get('isError'))
+    t=time.time(); r=rpc("tools/call",{"name":name,"arguments":a}); tool.ms=int((time.time()-t)*1000); r=r['result']; x=r['content'][0].get('text',r['content'][0])
+    # As an agent does: when Chrome took over the page first, once more by the new number of the same thing.
+    if 'Nothing was done yet' in r['content'][-1].get('text','') and name in ('click','type'): moves.append(name); return tool(name,**{**a,'item':alike(tool.seen,a['item'],x)})
+    if isinstance(x,str) and not r.get('isError') and '\n\n' in x: tool.seen=x
+    return x,bool(r.get('isError'))
+moves=[]
+def alike(old,n,new):
+    what=lambda s: s.split(' = ')[0]
+    was=what(re.search(rf'\[{n} ([^\]]*)\]',old)[1]); return next(int(m[1]) for m in re.finditer(r'\[(\d+) ([^\]]*)\]',new) if what(m[2])==was)
 ok=bad=0
 def check(name,x,info=''):
     global ok,bad; ok+=bool(x); bad+=not x; print('ok  ' if x else 'BAD ',name,'' if x else info)
@@ -36,7 +47,8 @@ t,e=tool("click",item=item(t,'"Order"')); check("presses a button",'Ordered Blac
 t,e=tool("type",item=item(t,'Search'),text="oolong",submit=True); check("searches with Return",'You searched for oolong' in t,t)
 t,e=tool("click",item=99); check("says when an item is gone",e and 'read the page again' in t,t)
 t,e=tool("open",url=site+"/gpu.html",new_tab=True); check("opens a WebGPU page in a new tab",'canvas' in t,t)
-t,e=tool("script",code="const a=frames3d; await new Promise(r=>setTimeout(r,1000)); return frames3d-a"); check(f"WebGPU draws without a window ({t} pictures a second)",t.isdigit() and int(t)>30,t)
+CARD=card.kind(tool("script",code=card.LOOK)[0])
+t,e=tool("script",code="const a=frames3d; await new Promise(r=>setTimeout(r,1000)); return frames3d-a"); check(f"WebGPU draws without a window ({t} pictures a second, {CARD} card)",t.isdigit() and int(t)>=card.least(CARD,31),t)
 t,e=tool("screenshot"); b=base64.b64decode(t['data']); check(f"takes a screenshot ({len(b)//1024} KB, {tool.ms} ms)",b[:2]==b'\xff\xd8')
 def both(name,**a):
     r=rpc("tools/call",{"name":name,"arguments":a})['result']; return [c.get('text','') for c in r['content']]
@@ -59,7 +71,7 @@ t,e=tool("click",item=item(R,'Far')); check("scrolls to what it clicks",'far tru
 x=both("click",item=item(R,'Remove')); check("a question is told and answered no",'- kept' in x[0] and 'Delete it?' in x[-1] and 'answer' in x[-1],x)
 x=both("click",item=item(R,'Remove'),answer="yes"); check("or yes",'- deleted' in x[0] and 'Answered yes' in x[-1],x)
 x=both("click",item=item(R,'Name'),answer="Ada"); check("a prompt gets its text",'name Ada' in x[0],x)
-x=both("click",item=item(R,'Save')); check("a message is told",'- told' in x[0] and 'The page says: Saved!' in x[-1],x)
+x=both("click",item=item(R,'Save')); check("a message is told",'- told' in x[0] and 'The page says: “Saved!”' in x[-1],x)
 x=both("read"); check("and only once",len(x)==1,x)
 t,e=tool("click",item=item(R,'Next page')); check("a click opens a page",'You searched for next' in t,t)
 t,e=tool("back"); check(f"goes back ({tool.ms} ms)",'Trusted click' in t and not e,t)
@@ -76,12 +88,15 @@ t,e=tool("mouse",dx=200,dy=-60,drag=True); t,e=tool("script",code="return [turn,
 t,e=tool("mouse",dx=30,dy=10); t,e=tool("script",code="return hover+' '+turn"); check("moves without a button",t=="30 200",t)
 t,e=tool("script",code="turn=lift=0;return 1"); t,e=tool("mouse",dx=3000,drag=True); t,e=tool("script",code="return turn+' '+lift"); check("also further than the page is wide",t=="3000 0",t)
 t,e=tool("mouse",x=100,y=120,click=True); t,e=tool("script",code="return last"); check("clicks at a place",t=="100 120",t)
+x=both("open",url=site+"/framed"); time.sleep(.2); t,e=tool("problems"); check("frames of other sites get the first script and their problems are told","inside a frame 1" in t and "nothere" in t,t); check("and so are their messages",any("frame asks" in l for l in x[1:]),x)
 tool("before",code=""); t,e=tool("open",url=site+"/scene.html"); t,e=tool("script",code="return typeof early"); check("the first script can be removed",t=="undefined",t); tool("problems")
 t,e=tool("open",url=site+"/list.html")
 check("links of a list share a line",'[0 Tea] [1 Coffee]' in t,t); check("a picture with the name of its link is left out",'picture: Green tea' not in t and '[3 Green tea]' in t and 'picture: A cup' in t,t)
 check("a nameless link next to a named one is left out",t.count('Green tea')==1 and 'green' not in t,t); check("notes are marked",'Good ^1 tea' in t,t)
 check("a nameless link alone keeps its address",'[4 basket]' in t,t); check("links back from notes are left out",'Jump up' not in t,t); check("a nameless link to another site names it",'social.example/@shop]' in t,t); check("a label is said once",t.count('Milk')==1,t)
 t,e=tool("script",code="setTimeout(()=>location.href='/shop.html',10); await new Promise(r=>setTimeout(r,60000))"); check(f"leaving a page ends its script ({tool.ms} ms)",tool.ms<5000,t)
+t,e=tool("open",url=site+"/shop.html"); t,e=tool("script",code="""const at=s=>URL.createObjectURL(new Blob([s],{type:'text/javascript'})),soon=p=>Promise.race([p,new Promise(r=>setTimeout(r,4000,'hangs'))]),said=(w,p=w)=>new Promise(r=>p.onmessage=e=>r(e.data));
+return (await Promise.all([soon(said(new Worker(at('postMessage(1)')))),soon(said(new Worker(at("const w=new Worker(URL.createObjectURL(new Blob(['postMessage(2)'])));w.onmessage=e=>postMessage(e.data)")))),soon((()=>{const w=new SharedWorker(at('onconnect=e=>e.ports[0].postMessage(3)'));return said(w,w.port)})()),soon(new OfflineAudioContext(1,128,44100).audioWorklet.addModule(at('1')).then(()=>4))])).join()"""); check("workers and worklets of every kind start",t=="1,2,3,4",t)
 t,e=tool("open",url=site+"/file.zip"); check(f"a download is told ({tool.ms} ms)",e and 'download' in t,t)
 t,e=tool("open",url=site+"/never"); check(f"an address that does not answer is told ({tool.ms} ms)",e and 'did not answer' in t,t)
 t,e=tool("open",url=site+"/never",new_tab=True); check("in a new tab too",e and 'did not answer' in t,t)
@@ -114,7 +129,7 @@ t,e=tool("open",url=site+"/shop.html"); check("and the browser goes on",not e an
 t,e=tool("script",code="const k=[]; for(;;) k.push(new Uint8Array(2e7).fill(1))"); stopped("also when it never lets go",t,e)
 t,e=tool("open",url=site+"/hog.html"); time.sleep(3); t,e=tool("read"); stopped("also between two calls",t,e)
 t,e=tool("open",url=site+"/gpu.html"); t,e=tool("script",code="const d=await (await navigator.gpu.requestAdapter()).requestDevice(),k=[],x=new Uint8Array(2e7).fill(1); for(;;){const b=d.createBuffer({size:2e7,usage:8}); d.queue.writeBuffer(b,0,x); k.push(b); await d.queue.onSubmittedWorkDone()}"); stopped("also in the graphics process",t,e)
-t,e=tool("open",url=site+"/gpu.html"); t,e=tool("script",code="const a=frames3d; await new Promise(r=>setTimeout(r,1000)); return frames3d-a"); check(f"WebGPU works again ({t} pictures a second)",t.isdigit() and int(t)>20,t)
+t,e=tool("open",url=site+"/gpu.html"); t,e=tool("script",code="const a=frames3d; await new Promise(r=>setTimeout(r,1000)); return frames3d-a"); check(f"WebGPU works again ({t} pictures a second)",t.isdigit() and int(t)>=card.least(CARD,21),t)
 p.stdin.close(); check("ends with the agent again",p.wait(10)==0,p.returncode)
 x=subprocess.run([*start,"--read",site+"/hog.html","--max-memory","300"],capture_output=True,text=True); check("reading one page is stopped too or was done before",x.returncode in(0,1),x.stderr)
 print(f"agent: {ok} passed, {bad} failed"); sys.exit(bad>0)

@@ -1,0 +1,29 @@
+/// A network without a network, for checks/fuzz: every request has an answer that only its number decides.
+namespace owl.wire
+
+pub layer Wire.Fake(seed: u64, pages: view [std.bytes.Bytes]): Wire {
+    fn start(url: [u8], head: [u8], body: [u8], post: bool, refuse_local: bool, max_body: u64, first: u64, total: u64) -> u64 {
+        // The answer to the same request is the same.
+        let sum = seed % 1_000_000_007
+        for b in url { sum = (sum * 257 + b.to_u64()) % 1_000_000_007 }
+        sum + 1
+    }
+    fn wait(job: u64, ms: u64) -> i32 { if job % 23 == 0 { -((job / 23) % 12).to_i32() - 1 } else { reply(job, pages).0.to_i32() } }
+    fn size(job: u64, part: u32) -> u64 { if part == 3 { job % 5 / 4 } else { piece(job, part, pages).len() } }
+    fn take(job: u64, part: u32, mut to: [u8]) -> u64 {
+        let x = piece(job, part, pages)
+        for i in 0..x.len() { to[i] = x.view_of()[i] }
+        x.len()
+    }
+    fn end(job: u64) { }
+    fn watch(mb: u64) { }
+}
+
+fn reply(job: u64, pages: [std.bytes.Bytes]) -> (u16, str, std.bytes.Bytes) { let w = owl.fuzz.World { dice: owl.fuzz.Dice.new(job), pages }; w.reply() }
+
+fn piece(job: u64, part: u32, pages: [std.bytes.Bytes]) -> std.bytes.Bytes {
+    let r = reply(job, pages)
+    let out = std.bytes.Bytes.new()
+    match part { 0 => out.push_str(r.1), 1 => out.push_bytes(r.2.view_of()), _ => out.push_str("why ü") }
+    out
+}

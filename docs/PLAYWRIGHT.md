@@ -12,14 +12,14 @@ The last column says how many of 59 real scripts and tests use a function. They 
 | Function | Library for scripts | Server for agents | Used by |
 | --- | --- | --- | ---: |
 | Open pages, run scripts, click, type, keys, mouse | yes | yes | 39 |
-| Screen size, scale and phone view | yes | only at the start | 21 |
+| Screen size, scale and phone view | yes | yes, scale only at the start | 21 |
 | Find elements by CSS | yes | by number | 20 |
 | Find elements by role, text or label | yes | by number | 7 |
-| Pictures as PNG, of the full page or of one element | yes | JPEG of the visible part | 17 |
+| Pictures as PNG, of the full page or of one element | yes | yes | 17 |
 | Test runner (`test`, `expect`) | **no** | | 16 |
-| Dark mode and reduced motion | yes | no | 14 |
-| PDF | yes | no | 14 |
-| Wait for a condition or an element | yes | only with a script | 13 |
+| Dark mode and reduced motion | yes | dark mode | 14 |
+| PDF | yes | yes, with `--files` | 14 |
+| Wait for a condition or an element | yes | for a text | 13 |
 | Console, page errors, failed requests | yes | yes, but not `console.log` | 10 |
 | Several users side by side | yes | no | 8 |
 | Block or change requests | yes | no | 6 |
@@ -28,7 +28,7 @@ The last column says how many of 59 real scripts and tests use a function. They 
 | Saved sign-ins | yes, without IndexedDB | no | 2 |
 | Frames as objects of their own | yes | no | 2 |
 | Traces | no | no | 2 |
-| Uploads | yes | no | 1 |
+| Uploads | yes | yes, with `--files` | 1 |
 | A visible window (`headless: false`) | no | no | |
 | Video | no | no | 1 |
 | WebGL and WebGPU on the graphics card | yes, tested on macOS | yes, tested on macOS | |
@@ -39,9 +39,9 @@ The others use the test runner (14), Puppeteer (16) or Python (5).
 
 ## Order of work
 
-1. A safe first version. **Done** (0.1).
-2. A library for scripts with the same names as Playwright. **Done for the functions above** (0.2). A function that is missing says so by name; it never does nothing in silence.
-3. **Everything an agent needs**, with the same code: PNG, full-page and element pictures, PDF, phone view, dark mode, waiting, uploads, several users.
+1. A safe first version. **Done.**
+2. A library for scripts with the same names as Playwright. **Done for the functions above.** A function that is missing says so by name; it never does nothing in silence.
+3. Everything an agent needs: PNG, full-page and element pictures, PDF, phone view, dark mode, waiting, uploads. **Done** ([docs/VIEW.md](VIEW.md)). Several users side by side are still missing there.
 4. **A test runner** that understands existing `test` and `expect` files and their configuration.
 
 ## When it is finished
@@ -60,4 +60,4 @@ Until then, keep Playwright installed.
 
 - You test in Firefox or need the same tests in all browsers.
 - You have a large test suite today.
-- You need Windows. Owl Headless is tested on macOS; the code for Linux is written, but has not been run yet.
+- You need Windows. Owl Headless is tested on macOS and Linux.

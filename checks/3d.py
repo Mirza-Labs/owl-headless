@@ -1,5 +1,6 @@
-"""Checks that WebGPU and WebGL2 draw on the graphics card: python3 checks/3d.py [options of server.mjs]. Pages come from this computer only."""
-import functools,http.server,json,os,re,subprocess,sys,threading,time
+"""Checks that WebGPU and WebGL2 draw on the graphics card: python3 checks/3d.py [options of server.mjs]. Pages come from this computer only.
+Without a card WebGL2 has to be drawn in software and be in pictures, and WebGPU is only told about. See card.py."""
+import card,functools,http.server,json,os,re,subprocess,sys,threading,time
 here=os.path.dirname(os.path.abspath(__file__)); owl=os.environ.get("OWL") or os.path.join(here,"..")
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -24,8 +25,11 @@ def middle():
 def orange(c): x=[int(v) for v in c.split()] if re.fullmatch(r'[\d ]+',c) else [0]*4; return abs(x[0]-255)<12 and abs(x[1]-128)<12 and x[2]<12
 def draws(when,kind,t):
     how=next((l for l in t.splitlines() if l.startswith('drawn by')),t); c=middle(); f,_,_=tool("script",code="const a=frames3d; await new Promise(r=>setTimeout(r,1000)); return frames3d-a")
-    check(f"{kind} {when}: {how}, colour {c}, {f} pictures a second",'drawn by card' in how and orange(c) and f.isdigit() and 30<int(f)<300,(t,c,f))
+    what=f"{kind} {when}: {how}, colour {c}, {f} pictures a second"
+    if CARD=='software' and kind=='WebGPU': return print("note ",what,"(there is no graphics card, so this is not checked)",flush=True)
+    check(what,('drawn by card' in how or CARD=='software' and 'drawn by software' in how) and orange(c) and f.isdigit() and card.least(CARD,31)<=int(f)<300,(t,c,f))
 KINDS=(('WebGPU','gpu'),('WebGL2','gl'))
+begin("--no-light"); tool("open",url=site+"/list.html"); NAME=tool("script",code=card.LOOK)[0]; CARD=card.kind(NAME); print(f"note  the graphics card: {NAME} ({CARD})"); finish()
 begin("--idle","6","--close-over","1")
 for kind,q in KINDS:
     t,_,_=tool("open",url=f"{site}/triangle.html?{q}",new_tab=q=='gl'); draws("draws",kind,t); t,_,_=tool("script",code="return await sum"); check("a worker from a blob: address runs WebAssembly",t=="42",t)

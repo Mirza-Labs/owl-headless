@@ -30,6 +30,9 @@ def soon(what,seconds=5):
         time.sleep(.05)
     return False
 def item(text,word): return int(next(l for l in text.replace(' [','\n[').splitlines() if l.startswith('[') and word in l)[1:].split()[0])
+def shown():
+    """These checks are about Chrome. Once a script was needed there, all pages of a website open in it."""
+    tool("open",url=site+"/shop.html"); tool("script",code="return 1")
 def finish(): p.stdin.close(); check("ends with the agent and leaves nothing",p.wait(10)==0 and not running() and not folders(),(running(),folders()))
 
 print("-- the protocol")
@@ -61,7 +64,7 @@ t,e,s=tool("tab",tab=1); check(f"it loads again when chosen ({tool.ms} ms)",'# H
 t,e,_=tool("script",code="return sessionStorage.visits+' '+scrollY"); check("with its storage and place",t=="2 400",t)
 t,e,s=tool("tab",tab=2); check("typed text is still there",'= "mine"' in t and s=='',(t,s)); finish()
 
-begin("--close-over","300")
+begin("--close-over","300"); shown()
 for i in range(6): tool("open",url=site+f"/heavy.html?{i}",new_tab=i>0)
 check("closes pages also when calls follow each other at once",states().count('awake')<=1,states()); finish()
 
@@ -84,7 +87,7 @@ finish()
 
 print("-- the memory stop")
 def stopped(what,t,e): m=re.search(r'took (\d+) MB',t); check(f"{what} ({m[1] if m else '?'} MB, {tool.ms} ms)",e and m and 400<=int(m[1])<900,t)
-begin("--max-memory","400"); tool("open",url=site+"/shop.html"); tool("open",url=site+"/shop.html?2",new_tab=True)
+begin("--max-memory","400"); shown(); tool("open",url=site+"/shop.html"); tool("open",url=site+"/shop.html?2",new_tab=True)
 t,e,_=tool("script",code="const k=[]; for(;;){k.push(new Uint8Array(2e7).fill(1)); await new Promise(r=>setTimeout(r,20))}"); stopped("a page that takes more and more is ended",t,e)
 check("nothing is left running",not running(),running())
 t,e,s=tool("tab",tab=1); check("the other tab loads again",'# Tea' in t and 'loaded anew' in s,(t,s))
@@ -95,7 +98,7 @@ print("-- killed programs")
 t,e,_=tool("open",url=site+"/shop.html"); w=watchers(); check("one watcher runs",len(w)==1,(w,t)); os.kill(w[0],signal.SIGKILL)
 check("without its watcher Chrome ends",soon(lambda:not running(),3),running()); t,e,_=tool("read"); check("the agent is told",e and 'unexpectedly' in t,t); t,e,_=tool("read"); check("and goes on",'# Tea' in t,t)
 os.kill(p.pid,signal.SIGKILL); p.wait(); check("a killed server leaves no process and no folder",soon(lambda:not running() and not folders(),4),(running(),folders()))
-begin(); tool("open",url=site+"/shop.html"); w=watchers(); os.kill(w[0],signal.SIGSTOP); os.kill(p.pid,signal.SIGKILL); os.kill(w[0],signal.SIGKILL); p.wait(); old=p.pid
+begin(); shown(); w=watchers(); os.kill(w[0],signal.SIGSTOP); os.kill(p.pid,signal.SIGKILL); os.kill(w[0],signal.SIGKILL); p.wait(); old=p.pid
 check("nor when both are killed at once",soon(lambda:not running(old),10),running(old))
-begin(); tool("open",url=site+"/shop.html"); check("the next server deletes the folder that was left",not folders(old),folders(old)); p.send_signal(signal.SIGTERM); check("TERM ends it",p.wait(5)==0 and not running() and not folders())
+begin(); shown(); check("the next server deletes the folder that was left",not folders(old),folders(old)); p.send_signal(signal.SIGTERM); check("TERM ends it",p.wait(5)==0 and not running() and not folders())
 print(f"life: {ok} passed, {bad} failed"); sys.exit(bad>0)
