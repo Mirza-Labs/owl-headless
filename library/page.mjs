@@ -1,4 +1,5 @@
 // A page and its frames: where they are, what state they are in, and going to addresses.
+// The texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { Bare, End, check, fits, lacks, missing, missingThings, oneOf, run } from './job.mjs';

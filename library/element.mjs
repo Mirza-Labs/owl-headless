@@ -1,4 +1,5 @@
 // Handles and locators, and everything that is done with an element.
+// The order of ways to scroll and the texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CLOSED, check, here, lacks, named, oneOf, run } from './job.mjs';

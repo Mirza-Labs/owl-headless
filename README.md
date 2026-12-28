@@ -197,3 +197,4 @@ The checks of the library are described in [docs/LIBRARY.md](docs/LIBRARY.md), a
 
 MIT or Apache-2.0, as you like. Made by Mirza Labs.
 One file of the optional engine, `engine/suffixes.blood`, is Mozilla's Public Suffix List and is under MPL-2.0.
+Parts of `library/` (lists, tables, rules and texts of errors, named in each file) are derived from Playwright, Copyright (c) Microsoft Corporation, under the Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), and were changed. Playwright's own notice: "This software contains code derived from the Puppeteer project (https://github.com/puppeteer/puppeteer), available under the Apache 2.0 license (https://github.com/puppeteer/puppeteer/blob/master/LICENSE)."

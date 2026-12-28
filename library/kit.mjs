@@ -1,5 +1,6 @@
 // What runs inside a page, in a world of its own that the scripts of the page cannot see: finding elements, reading them and looking whether they can be used.
 // The whole function goes to the page as text, so it may use nothing from outside.
+// Lists and rules for roles, names and states are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 export function kit() {
   const kept = new Map(), numbers = new WeakMap();
   let last = 0;

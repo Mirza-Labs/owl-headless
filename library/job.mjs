@@ -1,4 +1,5 @@
 // One call of a script: how long it may take, what it has done so far, and what its error says.
+// The rules for patterns of addresses and the texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

@@ -1,4 +1,5 @@
 // The keyboard, the mouse and the finger.
+// The editing commands of macOS for keys and the texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { run } from './job.mjs';
 
 // ---- Keys of a US keyboard: code -> [number, key, key with shift, place]. A number pad without number lock gives the moving keys.

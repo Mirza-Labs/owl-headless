@@ -1,4 +1,5 @@
 // Requests of a page, what came back, and routes: requests that a script answers, changes or stops.
+// The texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { readFile } from 'node:fs/promises';
 import { STATUS_CODES } from 'node:http';
 import { extname } from 'node:path';

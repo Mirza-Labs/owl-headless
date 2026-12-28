@@ -1,6 +1,8 @@
 // Selectors as text, and as the parts that the code in the page works with.
 // A locator is a list of parts. What a script gives as text stays text (`raw`) until it is used, so a mistake in it shows at the call that uses it.
 
+// Lists and rules for the attributes of `role=` are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
+
 /** A regular expression or text in a form that can be sent. */
 export const want = (x, exact = false) => x instanceof RegExp ? { re: [x.source, x.flags] } : { text: String(x), exact };
 

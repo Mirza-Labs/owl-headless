@@ -1,4 +1,5 @@
 // Requests that Node makes itself, with the cookies and headers of a context: `page.request` and `context.request`.
+// The texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import http from 'node:http';
 import https from 'node:https';
 import { STATUS_CODES } from 'node:http';

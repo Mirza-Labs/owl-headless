@@ -1,4 +1,5 @@
 // The way to Chrome: a session for each page, frame of another site and worker, and the worlds in which scripts run.
+// The texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { EventEmitter } from 'node:events';
 import { Bare, CLOSED, End } from './job.mjs';
 import { kit } from './kit.mjs';

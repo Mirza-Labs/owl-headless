@@ -1,4 +1,5 @@
 // Phones and screens by name. Only the ones that were needed so far; any other name is an error, as `...undefined` would silently change nothing.
+// The entries for devices are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { lacks } from './job.mjs';
 
 const VERSION = '156.0.0.0';

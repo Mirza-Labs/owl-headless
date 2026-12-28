@@ -1,4 +1,5 @@
 // Pictures of a page or an element, and pages on paper.
+// The sizes of paper and the texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import { check, lacks, oneOf, run } from './job.mjs';

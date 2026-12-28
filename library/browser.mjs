@@ -1,4 +1,5 @@
 // Starting a browser, and its contexts: users that know nothing of each other.
+// Most switches for Chrome and the texts of errors are derived from Playwright, Copyright (c) Microsoft Corporation, Apache License 2.0 (LICENSE-APACHE), and were changed.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
