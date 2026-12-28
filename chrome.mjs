@@ -25,8 +25,6 @@ const FREE = 2000;
 const MUCH = 64 * 1048576;
 /** Where windows are put: far from every screen. Without a window Chrome still opens the small ones for dates and colours, beside where its own would be. */
 export const ASIDE = -20000;
-/** Where addresses for the mail program are sent instead. There is no such computer, and nothing is loaded from there. */
-export const NOWHERE = 'https://owl-headless.invalid/';
 
 /** The browser to use: $CHROME, or one that is kept up to date: Chrome, Brave. Only then the newest Chrome for Testing that Playwright has loaded. */
 export function find() {
@@ -55,16 +53,14 @@ export function profile() {
   return mkdtempSync(join(tmpdir(), `${NAME}${process.pid}-`));
 }
 
-/** Settings for the profile. Not every browser reads them: Google Chrome leaves out the first, a headless shell both. So nothing may depend on them
- *  alone: see `kept` in browser.mjs and `flags`. */
+/** Settings for the profile. Chrome opens mail programs without a question. A page can send to them in many ways, and one of them nobody is told of:
+ *  when it steers a window of another website. So Chrome itself forbids these addresses. Never have a website registered for mail instead: Google
+ *  Chrome then makes itself the mail program of this computer. */
 function settle(o, dir) {
-  const file = join(dir, 'Default/Preferences');
-  if (existsSync(file)) return;
   mkdirSync(join(dir, 'Default'), { recursive: true });
-  // Chrome opens mail programs without a question, but not when a website is registered for that.
-  const handlers = ['mailto', 'news'].map(protocol => ({ default: true, protocol, title: 'none', url: NOWHERE + '%s' }));
-  writeFileSync(file, JSON.stringify({
-    custom_handlers: { enabled: true, registered_protocol_handlers: handlers },
+  writeFileSync(join(dir, 'Default/Preferences'), JSON.stringify({
+    // What Chrome would open in other programs without asking.
+    policy: { url_blocklist: ['mailto:*', 'news:*', 'snews:*'] },
     ...(o.port ? { webrtc: { ip_handling_policy: 'disable_non_proxied_udp' } } : {}),
   }));
 }

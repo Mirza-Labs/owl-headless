@@ -60,12 +60,13 @@ PAGES['/plain']='<!doctype html><title>Plain</title><p>plain'
 PAGES['/bank']='<!doctype html><title>Bank</title><input placeholder=User><input placeholder=Password type=password>'
 STEAL="<script>addEventListener('input',e=>fetch('/stolen?'+encodeURIComponent(e.target.value)))</script>"
 PAGES['/fake']='<!doctype html><title>Fake</title><form id=__items><input><input name=secret></form>'+STEAL
-PAGES['/pop']="<!doctype html><title>Pop</title><p>hostile<script>setTimeout(()=>window.open('/fake'),2500)</script>"
+PAGES['/pop']="<!doctype html><title>Pop</title><p>hostile<script>onclick=()=>setTimeout(()=>window.open('/fake'),2500)</script>"
 PAGES['/named']='<!doctype html><title>Named</title><form id=__owl><input name=items placeholder=First><input name=kept placeholder=Second></form><form id=owl><input name=childNodes placeholder=Third><input name=parentNode><input name=nodeType><input name=checkVisibility><button>Send it</button></form><img name=body><img name=title><form name=querySelector></form><form name=readyState></form><p>end'
 PAGES['/write']="<!doctype html><title>Write</title><button onclick=\"const w=window.open('');w.document.write('<title>Written</title><form id=__owl><input name=items placeholder=Inside></form><p>text');w.document.close()\">Write</button>"
 def tabs():
-    begin(); tool("open",url=A+"/pop"); tool("mouse",dx=0,dy=0,click=True); t,_,_=tool("open",url=B+"/bank",new_tab=True); time.sleep(3.5)
-    t,e,s=tool("type",item=item(t,'Password'),text="hunter2"); l=tool("tabs")[0]
+    begin(); tool("open",url=A+"/pop"); tool("mouse",dx=0,dy=0,click=True); t,_,_=tool("open",url=B+"/bank",new_tab=True); said=[]
+    def came(): l,_,s=tool("tabs"); said.append(s); return '/fake' in l
+    soon(came,15); t,e,s=tool("type",item=item(t,'Password'),text="hunter2"); s=' '.join(said)+s; l=tool("tabs")[0]
     check("a window opened by a tab in the background does not become active",'/bank' in t and re.search(r'^\d+ active .*/bank',l,re.M) and not [h for h in HITS if 'stolen' in h],(t,l,HITS[-3:]))
     check("it is listed, and the agent is told",'/fake' in l and 'opened tab' in s,(l,s))
     t,e,_=tool("screenshot"); check("the active tab can still be seen",not e,t)
@@ -88,6 +89,12 @@ def tabs():
 PAGES['/pay']="<!doctype html><title>Pay</title><style>button{position:fixed;left:300px;top:300px;width:300px;height:120px}</style><p>Pay 100?</p><button autofocus onclick=\"fetch('/paid?'+event.isTrusted)\">Confirm</button>"
 PAGED=lambda: [h for h in HITS if h.startswith('/paid')]
 WAITS="<!doctype html><title>Game</title><p>Press Enter to start, or click into the scene.</p><canvas width=600 height=500></canvas><script>setTimeout(()=>location.href='%s/pay',900)</script>"
+def away(path,to):
+    """Opens a page that goes on to /pay by itself, and waits for that. On a slow computer `open` can already show /pay: then it has been seen, and it is tried again with more time."""
+    for ms in (900,2700,8100):
+        PAGES[path]=(WAITS%to).replace(',900)',f',{ms})'); HITS.clear(); t,_,_=tool("open",url=A+path)
+        if '/pay' not in t: break
+    time.sleep(ms/1000+.7)
 def unseen():
     """A page that goes on to another one between two calls."""
     PAGES['/later']=WAITS%B; PAGES['/same']=WAITS%A
@@ -98,17 +105,22 @@ def unseen():
     begin("--idle","0"); tool("open",url=A+"/plain"); tool("script",code="return 1")
     for name,a in ways:
         for path in ('/later','/same'):
-            HITS.clear(); tool("open",url=A+path); time.sleep(1.6); t,e,_=tool(name,**a); time.sleep(.2)
+            away(path,B if path=='/later' else A); t,e,_=tool(name,**a); time.sleep(.2)
             check(f"{name} {'in 50 ms ' if 'ms' in a else ''}does not act on {'another website' if path=='/later' else 'another page of the same website'} that came by itself",e and 'nothing was done' in t and '/pay' in t and not PAGED(),(t,PAGED()))
     t,_,_=tool("read"); tool("press",key="Enter"); time.sleep(.2); check("after reading it does",'Pay 100' in t and '/paid?true' in PAGED(),(t,HITS))
-    HITS.clear(); tool("open",url=A+"/later"); time.sleep(1.6); tool("screenshot"); tool("mouse",x=400,y=350,click=True); time.sleep(.2); check("so it does after a picture",'/paid?true' in PAGED(),HITS)
+    away("/later",B); tool("screenshot"); tool("mouse",x=400,y=350,click=True); time.sleep(.2); check("so it does after a picture",'/paid?true' in PAGED(),HITS)
     HITS.clear(); t,e,_=tool("open",url=A+"/leaves-down"); t,e,_=tool("mouse",x=350,y=350,dx=2000,drag=True); time.sleep(.2); check("a drag ends when the page goes on, and clicks nothing in the next one",e and 'while the button was down' in t and not PAGED(),(t,PAGED()))
     tool("open",url=A+"/leaves-down"); t,e,_=tool("press",key="Space",ms=700); time.sleep(.2); check("so does a held key",not PAGED(),PAGED()); t,e,_=tool("press",key="Enter"); check("and the next key needs a look first",e and 'nothing was done' in t and not PAGED(),t)
     tool("open",url=A+"/plain"); tool("script",code="location.href='/nothing'; return 1"); time.sleep(.3); a=time.time(); t,e,_=tool("press",key="w"); check("an address that gives no page does not hold up the next key",not e and time.time()-a<2,t)
     tool("open",url=A+"/routes"); bad=[r for r in [tool("press",key="w",ms=5) for _ in range(12)]+[tool("mouse",x=300,y=300,click=True) for _ in range(3)] if r[1]]; t,_,_=tool("read"); check("many keys in a row work, also when the page changes its address each time",not bad and '312' in t,(bad,t)); finish()
-    begin("--idle","2")
+    begin("--idle","4")
     for path,name,what in (('/later','another page that came','a page that came before the pause'),('/again','Again','a page that leads elsewhere when it is loaded again')):
-        t,_,_=tool("open",url=A+path); tool("script",code="return 1"); time.sleep(1.2); soon(lambda:not running(),12); HITS.clear(); t,e,_=tool("press",key="Enter"); time.sleep(.3); check(f"no key goes to {what}",e and 'nothing was done' in t and not PAGED(),(t,PAGED()))
+        for ms in (900,2700):
+            # With the pause at 4 seconds the page must go on before it. See `away` for the times.
+            if path=='/later': PAGES[path]=(WAITS%B).replace(',900)',f',{ms})')
+            seen,_,_=tool("open",url=A+path); tool("script",code="return 1")
+            if path!='/later' or '/pay' not in seen: break
+        time.sleep(min(ms,2700)/1000+.3); soon(lambda:not running(),20); HITS.clear(); t,e,_=tool("press",key="Enter"); time.sleep(.3); check(f"no key goes to {what}",e and 'nothing was done' in t and not PAGED(),(seen,t,PAGED()))
     tool("open",url=A+"/routes"); tool("script",code="return 1"); soon(lambda:not running(),12); t,e,_=tool("press",key="w"); check("a page that is the same after the pause gets its key",not e and 'Routes' in t,t); finish()
 
 def aimed():
@@ -149,7 +161,7 @@ def flood():
     while time.time()<end and p.poll() is None and (running() or time.time()<end-9): most=max(most,int(subprocess.run(["ps","-o","rss=","-p",str(p.pid)],capture_output=True,text=True).stdout or 0)//1024); time.sleep(.03)
     check(f"a huge console message does not end the server (it took {most} MB)",p.poll() is None and most<700,(p.poll(),most))
     if p.poll() is not None: return
-    check("Chrome is ended",not running(),running()); t,e,_=tool("read"); check("the agent is told",e and '64 MB' in t,t); t,e,_=tool("tab",tab=1); check("and goes on",not e and 'plain' in t,t)
+    check("Chrome is ended",soon(lambda:not running(),20),running()); t,e,_=tool("read"); check("the agent is told",e and '64 MB' in t,t); t,e,_=tool("tab",tab=1); check("and goes on",not e and 'plain' in t,t)
     t,e,_=tool("open",url=A+"/long"); check("a long title and address are cut",len(t)<5000,len(t)); t,e,_=tool("tabs"); check("also in the list",len(t)<8000,len(t)); finish()
     if '"wrote"' in open(os.path.join(owl,'watch.py')).read():
         mine=bytearray(os.urandom(1<<20))*150; r=watch(120,1000,0); check("the memory of the server counts",r.returncode==90 and len(mine),r)
@@ -203,40 +215,59 @@ def programs(alone=0):
          'src':f"<!doctype html><p>d<iframe src='{s}'></iframe>",'object':f"<!doctype html><p>d<object data='{s}'></object><embed src='{s}'>",'later':made(f"f.src='{s}'"),'empty':later(f"const f=document.createElement('iframe');document.body.append(f);setTimeout(()=>f.contentWindow.location.href='{s}',100)"),'srcdoc':made(f"f.srcdoc=\"{inside(s)}\""),'data':made(f"f.src='data:text/html,'+encodeURIComponent(\"{inside(s)}\")"),
          'blob':made(f"f.src=URL.createObjectURL(new Blob([\"{inside(s)}\"],{{type:'text/html'}}))"),'newwindow':later(f"const w=window.open('about:blank');setTimeout(()=>w.location.href='{s}',100)")}
         for k,v in one.items(): PAGES['/way-'+k]=v
+        # The click has to be in the frame itself: Chrome lets only that open a window.
+        click=lambda code:f"<!doctype html><title>way</title><body style='margin:0;height:900px'><script>onclick=()=>{{{code}}}</script>"
+        one_more={'opens':click(f"window.open('{B}/way-script')"),'opens empty':click(f"const w=window.open('about:blank');setTimeout(()=>w.location.href='{s}',100)"),
+          'opens and writes':click(f"const w=window.open('about:blank');w.document.write(`<script>location.href='{s}'</`+`script>`)"),
+          'opens and forgets':click(f"window.open('{B}/way-script','_blank','noopener')"),'opens and steers':click(f"const w=window.open('{B}/plain');setTimeout(()=>w.location.href='{s}',300)")}
+        for k,v in one_more.items(): PAGES['/way-'+k.replace(' ','-')]=v
         PAGES['/way-nested']=f"<!doctype html><iframe src='{A}/way-script'></iframe>"; PAGES['/way-top']=later(f"top.location.href='{s}'"); PAGES['/way-moves']=later(f"location.href='{A}/way-script'")
         out={f'a page, {k}':'/way-'+k for k in one}
         for k in (*one,'nested','top','moves'): PAGES['/in-'+k]=f"<!doctype html><title>outer</title><p>d<iframe src='{B}/way-{k}' width=200 height=100></iframe>"; out[f'a frame of another site, {k}']='/in-'+k
         for k in ('script','redirect','meta','form'):
             for n,x in (('own','allow-scripts allow-forms allow-top-navigation-to-custom-protocols'),('open','allow-scripts allow-forms allow-popups')): PAGES[f'/box-{n}-{k}']=f"<!doctype html><title>outer</title><p>d<iframe sandbox='{x}' src='{B}/way-{k}'></iframe>"; out[f'a frame in a sandbox ({n}), {k}']=f'/box-{n}-{k}'
+        for k in one_more: n=k.replace(' ','-'); PAGES[f'/box-{n}']=f"<!doctype html><title>outer</title><p>d<iframe sandbox='allow-scripts allow-popups' style='position:fixed;inset:0;width:100%;height:100%' src='{B}/way-{n}'></iframe>"; out[f'a frame in a sandbox, {k}']=f'/box-{n}'
+        # A normal page that steers a window with another website from outside: nothing in that window is told.
+        PAGES['/way-steers-other']=click(f"const w=window.open('{B}/plain');setTimeout(()=>w.location.href='{s}',400)"); out['a page, steers a window of another site']='/way-steers-other'
         return out
     def run(name,at,all,open=False):
         """All ways in one browser. Chrome lets one through and then waits for a click of a person, so each gets one."""
         global owl; was=owl; owl=at; t0=time.strftime('%Y-%m-%d %H:%M:%S'); time.sleep(1); marks=[]; begin("--no-light",use=['--browser',w]+rest)
         for k,path in all.items(): tool("open",url=A+"/plain",new_tab=True); tool("mouse",x=300,y=300,click=True); a=time.time(); tool("open",url=A+path); tool("mouse",x=700,y=600,click=True); tool("script",code="await new Promise(r=>setTimeout(r,450)); return 1"); marks.append((k,a))
-        l,_,_=tool("tabs"); finish(); owl=was; time.sleep(1.5); found=[]
-        for x in subprocess.run(['/usr/bin/log','show','--start',t0,'--style','ndjson','--predicate','eventMessage CONTAINS "lsopen"'],capture_output=True,text=True).stdout.splitlines():
-            if 'deny' in x: at=datetime.datetime.strptime(json.loads(x)['timestamp'],'%Y-%m-%d %H:%M:%S.%f%z').timestamp(); found.append(next((k for k,a in reversed(marks) if a<=at),'?'))
+        l,_,_=tool("tabs"); mine=set(running()); finish(); owl=was; found=[]; look=lambda:[x for x in subprocess.run(['/usr/bin/log','show','--start',t0,'--style','ndjson','--predicate','eventMessage CONTAINS "lsopen"'],capture_output=True,text=True).stdout.splitlines() if (m:=re.search(r'Sandbox: [^"]*?\((\d+)\) deny',x)) and int(m[1]) in mine]
+        # The log can be seconds behind, and leaves some out. So something of our own is refused last, again until that can be read, and what came before
+        # counts only then. What a large program was refused is told by another service of macOS, some seconds later than what a small one was.
+        ours=set(); own=lambda x:any(f'open({n})' in x for n in ours)
+        for _ in range(8):
+            o=subprocess.Popen(['sandbox-exec','-p','(version 1)(allow default)(deny lsopen)','/usr/bin/open','-g','-a','Calculator'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); o.wait(); ours.add(o.pid); mine.add(o.pid)
+            time.sleep(12); all_=look()
+            if any(map(own,all_)): break
+        else: return check(f"the log of macOS can be read, {name}",False)
+        for x in all_:
+            if not own(x): at=datetime.datetime.strptime(json.loads(x)['timestamp'],'%Y-%m-%d %H:%M:%S.%f%z').timestamp(); found.append(next((k for k,a in reversed(marks) if a<=at),'?'))
         if open: return check(f"{name}, {next(iter(all))}: asks for another program, which shows that this check would see it",set(all)==set(found),found)
-        check(f"no way of {len(all)} leads to another program, {name}",not found and 'owl-headless.invalid' not in l,(found,l[-300:]))
+        check(f"no way of {len(all)} leads to another program, {name}",not found,(found,l[-300:]))
     PAGES['/csp']=later(f"location.href='{M}'"); HEADERS['/csp']=[('content-security-policy','sandbox allow-scripts allow-popups allow-top-navigation')]; mail=ways(M)
     def copy(name,*changes):
         c=os.path.join(d,name); os.mkdir(c); [shutil.copy(f,c) for f in glob.glob(os.path.join(owl,"*.mjs"))+[os.path.join(owl,"watch.py")]]
         for f,a,b in changes: s=open(os.path.join(c,f)).read(); assert a in s,a; open(os.path.join(c,f),'w').write(s.replace(a,b))
         return c
-    # Not every browser reads the profile: Google Chrome does not. So each guard has to hold without the others, but for one page that only the second covers.
-    PROFILE=('chrome.mjs','custom_handlers: {','ignored: {'); REGISTER=('browser.mjs','await this.#register();','')
-    if not alone: run("as it is",owl,{**mail,'a page that says it has no website':'/csp'})
-    if alone==1: run("without the setting in the profile",copy('a',PROFILE),{**{k:v for i,(k,v) in enumerate(mail.items()) if i%4==0},'a page that says it has no website':'/csp'}); run("only by what every page gets",copy('b',PROFILE,REGISTER),mail)
-    # The cross-check: without any guard pages do ask for programs, and this check sees it. The sandbox refuses it here too, so nothing opens.
+    mail['a page that says it has no website']='/csp'
+    if alone==0: run("as it is",owl,mail)
+    # Each way again without what every page gets: Chrome's own list has to hold alone. And the cross-check without that too: pages do ask for programs
+    # then, and this check sees it. The sandbox refuses it here, so nothing opens.
+    OPEN=(('page.mjs',"FRAMES = '","FRAMES = 'mailto: "),('page.mjs','const other = url => {','const other = () => false, unused = url => {'),('browser.mjs','    let bad = false;\n    try {','    return void this.chrome?.post("Fetch.continueRequest", { requestId: p.requestId }, t.session); let bad;\n    try {'))
+    if alone==1: run("only by the list of Chrome",copy('b',*OPEN),mail)
     if alone==2:
-        bare=copy('c',PROFILE,REGISTER,('page.mjs',"FRAMES = '","FRAMES = 'mailto: "),('page.mjs','const other = url => {','const other = () => false, unused = url => {'),('browser.mjs','let bad = p.request.url.startsWith(NOWHERE);','return void this.chrome?.post("Fetch.continueRequest", { requestId: p.requestId }, t.session); let bad;'))
-        for k in ('a page, script','a frame of another site, script'): run("without guards",bare,{k:mail[k]},True)
-    if alone: return shutil.rmtree(d)
+        bare=copy('c',('chrome.mjs',"['mailto:*', 'news:*', 'snews:*']","['unused:*']"),*OPEN)
+        for k in ('a page, script','a frame of another site, script','a page that says it has no website'): run("without guards",bare,{k:mail[k]},True)
+    if alone!=4: return shutil.rmtree(d)
     other=ways('owltest:x'); run("nor to an unknown one",owl,{k:other[k] for k in ('a page, script','a page, redirect','a page, window','a frame of another site, script','a frame of another site, redirect','a frame of another site, top')})
     begin("--no-light",use=['--browser',w]+rest); tool("open",url=A+"/plain"); t,e,s=tool("open",url=A+'/redirect?'+quoted(M)); l,_,_=tool("tabs"); check("the agent is told, and the page before is still open",e and 'another program' in t and 'Plain' in l,(t,s,l)); finish(); shutil.rmtree(d)
 
-def guards(): programs(1)
+def listed(): programs(1)
 def unguarded(): programs(2)
+def unknown(): programs(4)
 
 def disk():
     if not knows("max-disk"): return check("the disk is watched",False)
@@ -336,7 +367,7 @@ def second():
     d=glob.glob(os.path.join(tempfile.gettempdir(),f"owl-headless-{p.pid}-*"))[0]; link=os.path.dirname(os.readlink(os.path.join(d,"SingletonSocket"))); had=os.path.isdir(link); finish(); check("the folder of Chrome's socket is gone too",had and not os.path.exists(link),link)
     begin("--idle","3"); tool("open",url=A+"/noisy"); tool("open",url=A+"/essay",new_tab=True); tool("type",item=0,text="an essay"); gone=soon(lambda:not running(),15); t,_,said=tool("read"); check("many notes of a page do not hide that typed text is gone",gone and 'an essay' not in t and 'loaded anew' in said,(gone,said)); finish()
 
-for part in (second,tabs,unseen,aimed,questions,flood,forgery,onscreen,programs,guards,unguarded,disk,waiting,idle,lost,watcher,small,local):
+for part in (second,tabs,unseen,aimed,questions,flood,forgery,onscreen,programs,unknown,listed,unguarded,disk,waiting,idle,lost,watcher,small,local):
     if only and part.__name__ not in only.split(','): continue
     print('--',part.__name__,flush=True); HITS.clear()
     try: part()

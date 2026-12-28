@@ -276,9 +276,11 @@ async function changed(h, a, shot, last, key, notes) {
   };
   if (!last) return all('There was no picture of this view to compare with yet.');
   let parts = compare(last, Buffer.from(shot.data, 'base64'));
-  // The caret of a field blinks. When nothing else is different, it is looked at again half a blink later.
-  for (let i = 0; i < 2 && parts?.length && !shot.at.beyond && await caret(h, shot, parts); i++) {
-    await sleep(i ? 300 : 550);
+  // The caret of a field blinks. When nothing else is different, it is looked at again half a blink later, and then at uneven times: where
+  // pictures take long, even ones could always meet the same half.
+  for (const ms of [550, 300, 200, 450]) {
+    if (!parts?.length || shot.at.beyond || !await caret(h, shot, parts)) break;
+    await sleep(ms);
     const again = await take(h, shot.at, 'jpeg'), now = compare(last, Buffer.from(again.data, 'base64'));
     if (now && !now.length) { h.t.shots.set(key, last); parts = now }
   }

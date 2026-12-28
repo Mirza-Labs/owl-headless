@@ -120,7 +120,6 @@ The library does what Playwright does, so that scripts work as before. The guard
 
 - **Keys and clicks go to the page that is open at that moment.** `keyboard`, `mouse` and `evaluate` do not ask which one it is. A locator is looked for again on a page that has come meanwhile. A click checks that the element is what lies there, but the page can still leave between that and the button.
   If it matters, look at `page.url()` before, or stop the page from leaving with `page.route`. No check of a script closes this fully.
-- A page can open other programs, such as your mail program with `mailto:`.
 - After a click a page can open the colour sampler and small windows of the system on your screen, ask for passkeys, and keep the display awake.
 
 For websites that you do not trust use the server.

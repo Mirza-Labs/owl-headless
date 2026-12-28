@@ -1,6 +1,6 @@
 // The tabs of an agent, and what it can do with them. Chrome runs only while they are used, and only when a page needs it.
 import { rmSync } from 'node:fs';
-import { ASIDE, Chrome, Gone, Late, NOWHERE, old, profile, sleep, Stopped, within } from './chrome.mjs';
+import { ASIDE, Chrome, Gone, Late, old, profile, sleep, Stopped, within } from './chrome.mjs';
 import { gate } from './gate.mjs';
 import { fair, fits, goes, Light, toChrome, toLight, which } from './light.mjs';
 import { AIM, CLICKED, EARLY, HELD, KEEP, kindOf, OUT, POKE, PRESSED, QUIET, READ, RESTORE, SAVE, SOON, TYPE, TYPED, WORLD } from './page.mjs';
@@ -50,7 +50,7 @@ const place = from => from.split(' ')[0];
  *  worklets of every kind then as well, so it has to tell of all of them. */
 const INSIDE = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true, filter: [{ type: 'page', exclude: true }, { type: 'tab', exclude: true }, {}] };
 /** What of a page's requests this program looks at before it goes on. */
-const LOOKS = [{ resourceType: 'Document', requestStage: 'Response' }, { urlPattern: NOWHERE + '*', requestStage: 'Request' }];
+const LOOKS = [{ resourceType: 'Document', requestStage: 'Response' }];
 
 /** A web address, or an error. Only http and https can be opened. */
 export function address(text) {
@@ -72,7 +72,6 @@ export class Browser {
   /** Frames of other sites, which Chrome runs apart from their page, by their session. */
   #frames = new Map();
   /** The page that is there only while Chrome learns what to do with links to the mail program. */
-  #nowhere;
   #creating = true;
   #early = '';
   /** The answer for the next question of one tab. */
@@ -234,24 +233,7 @@ export class Browser {
       if (!c.why) { this.#lost = ''; await c.kill(); throw new Say(`the browser did not start: ${this.o.browser}. It also needs python3, which watches its memory`) }
       throw e;
     }
-    await this.#register();
     if (this.#cookies.length) await this.#pour(this.#cookies.map(({ size, session, expires, ...k }) => session ? k : { ...k, expires }));
-  }
-
-  /** Has Chrome take a website that is nowhere for the mail program. The profile says the same, but not every browser reads it there. This is the
-   *  only thing that stops a page which says itself that it has no website. A browser without such programs does not know the question. */
-  async #register() {
-    const c = this.chrome, { targetId } = await c.send('Target.createTarget', { url: BLANK });
-    for (let i = 0; !this.#found.has(targetId) && i < 200; i++) await sleep(5);
-    const session = this.#nowhere = this.#found.get(targetId)?.session, send = (m, p) => c.send(m, p, session, 3000);
-    this.#found.delete(targetId);
-    try {
-      await Promise.all([send('Fetch.enable', { patterns: [{ urlPattern: NOWHERE + '*' }] }), send('Page.setRPHRegistrationMode', { mode: 'autoAccept' }), send('Runtime.runIfWaitingForDebugger')]);
-      await send('Page.navigate', { url: NOWHERE });
-      await send('Runtime.evaluate', { userGesture: true, expression: "for (const p of ['mailto', 'news', 'snews']) try { navigator.registerProtocolHandler(p, location.origin + '/%s') } catch {}" });
-      // No website may do the same.
-      await send('Page.setRPHRegistrationMode', { mode: 'none' });
-    } catch (e) { if (e instanceof Gone) throw e } finally { this.#nowhere = undefined; c.post('Target.closeTarget', { targetId }) }
   }
 
   /** Puts cookies in Chrome. One that it does not take is no reason to leave out the others. */
@@ -315,7 +297,6 @@ export class Browser {
     }
     if (method === 'Browser.downloadWillBegin') return this.#say(`The page offered a file to download, which this browser cannot do: ${said(p.suggestedFilename, 100)}`);
     if (method === 'Target.detachedFromTarget') { this.#frames.delete(p.sessionId); const t = this.#sessions.get(p.sessionId); if (t && !this.chrome?.quiet) this.#remove(t, true); return }
-    if (session && session === this.#nowhere && method === 'Fetch.requestPaused') return this.chrome?.post('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }], body: '' }, session);
     const t = this.#sessions.get(session) ?? this.#frames.get(session);
     if (!t) return;
     if (t.frame && !['Fetch.requestPaused', 'Runtime.exceptionThrown', 'Runtime.consoleAPICalled', 'Log.entryAdded'].includes(method)) return;
@@ -425,8 +406,8 @@ export class Browser {
     // The empty page that stands for the one before. Nothing is asked from its website.
     if (t.stand && !t.trip && p.frameId === t.target && !p.responseStatusCode && !p.responseErrorReason) return this.chrome?.post('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }, ...(t.stand.includes(' ') ? [{ name: 'referrer-policy', value: source('', t.stand.split(' ')[1]).trim() }] : [])], body: '' }, t.session);
     const to = p.responseStatusCode >= 300 && p.responseStatusCode < 400 && p.responseHeaders?.find(h => /^location$/i.test(h.name))?.value;
-    let bad = p.request.url.startsWith(NOWHERE);
-    try { bad ||= to && !web(new URL(to, p.request.url).href) } catch { bad = true }
+    let bad = false;
+    try { bad = to && !web(new URL(to, p.request.url).href) } catch { bad = true }
     if (p.frameId === t.target && t.loose !== p.networkId) t.loose = undefined;
     // No other page comes while something is pressed in this one.
     if (this.#held) return void this.#held.push([t, p]);

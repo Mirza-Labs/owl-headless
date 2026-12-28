@@ -9,17 +9,32 @@ import { sleep } from './chrome.mjs';
 
 /** The largest file that is written or given to a page, in MB, and the most files at once. */
 const LARGE = 100, MANY = 20;
-/** On a Mac no part of a path may be a link; elsewhere at least the last. */
+/** On a Mac no part of a path may be a link; elsewhere at least the last. For the rest see `within`. */
 const PLAIN = process.platform === 'darwin' ? 0x20000000 : C.O_NOFOLLOW;
 const ALLOW = 'The person can allow one folder for it: start the server with --files FOLDER';
 const KINDS = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', pdf: 'pdf' };
 
-/** The folder, if it is still the one that was allowed. Something else may have been put in its place. */
+/** Stops when this is not the folder that was allowed. Something else may have been put in its place. */
+function same(f, s) {
+  if (!s?.isDirectory() || s.dev !== f.dev || s.ino !== f.ino) throw new Say('the folder of --files is not there any more, or it is another one now. Nothing was done');
+}
 function home({ files: f }) {
   let s;
-  try { s = lstatSync(f.path) } catch { /* told below */ }
-  if (!s?.isDirectory() || s.dev !== f.dev || s.ino !== f.ino) throw new Say('the folder of --files is not there any more, or it is another one now. Nothing was done');
+  try { s = lstatSync(f.path) } catch { /* told by `same` */ }
+  same(f, s);
   return f.path;
+}
+
+/** Does something in the folder, and gives it the path for that. On Linux the folder is held open and files are reached through it, so it does
+ *  not matter what is put in its place meanwhile. A Mac cannot do that, but there `PLAIN` refuses links in the whole path. */
+async function within(o, job) {
+  const path = home(o);
+  if (process.platform !== 'linux') return job(path);
+  const d = await open(path, C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW).catch(() => undefined);
+  try {
+    same(o.files, await d?.stat());
+    return await job(`/proc/self/fd/${d.fd}`);
+  } finally { await d?.close() }
 }
 
 /** The path of a name in the folder. */
@@ -47,7 +62,11 @@ export function kind(o, name, replace) {
 
 /** Writes a file. It gets its name only when it is complete, so there is never half of one, and never one written over by chance. */
 async function put(o, name, replace, fill) {
-  const path = place(o, name), part = join(home(o), `.owl-${randomUUID()}.part`);
+  const told = place(o, name), n = await within(o, dir => write(o, dir, name, replace, fill));
+  return { path: told, n };
+}
+async function write(o, dir, name, replace, fill) {
+  const path = join(dir, name), part = join(dir, `.owl-${randomUUID()}.part`);
   const f = await open(part, C.O_WRONLY | C.O_CREAT | C.O_EXCL | PLAIN).catch(e => { throw new Say(`the file could not be written: ${e.code}`) });
   let n = 0;
   try {
@@ -69,7 +88,7 @@ async function put(o, name, replace, fill) {
     await f.close();
     await rm(part, { force: true }).catch(() => {});
   }
-  return { path, n };
+  return n;
 }
 
 /** Writes a picture and says so. */
@@ -114,10 +133,10 @@ let given;
 /** Copies a file to where only this server writes, and gives the path of that. Chrome reads a file when the page wants it, which may be much
  *  later. What it gets then is what was looked at here, and not even Chrome knows the folder. */
 async function lend(h, name) {
-  const path = place(h.o, name);
+  place(h.o, name);
   const no = why => new Say(`${name} ${why}. Nothing was given to the page`);
   // Without waiting: a pipe would keep the server until somebody writes into it.
-  const f = await open(path, C.O_RDONLY | C.O_NONBLOCK | PLAIN).catch(e => { throw no(e.code === 'ENOENT' ? 'is not in the folder of --files' : e.code === 'ELOOP' ? 'is a link, and links are not followed' : `could not be read: ${e.code}`) });
+  const f = await within(h.o, dir => open(join(dir, name), C.O_RDONLY | C.O_NONBLOCK | PLAIN)).catch(e => { if (e instanceof Say) throw e; throw no(e.code === 'ENOENT' ? 'is not in the folder of --files' : e.code === 'ELOOP' ? 'is a link, and links are not followed' : `could not be read: ${e.code}`) });
   try {
     const s = await f.stat();
     home(h.o);
